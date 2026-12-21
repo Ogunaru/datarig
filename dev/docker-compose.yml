@@ -127,8 +127,49 @@ services:
     ports:
       - "56432:5432"
 
+  # MongoDB 8.0 standalone with Atlas-like least-privilege users (`datarig` scoped to `datarig`
+  # and `shop`, `datarig_ro` read-only on `shop`). Only with `--profile mongodb`:
+  # `docker compose --profile mongodb up -d mongodb`.
+  mongodb:
+    image: mongo:8.0
+    container_name: datarig-mongo
+    profiles: ["mongodb"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: datarig-root
+      MONGO_INITDB_ROOT_PASSWORD: datarig-root
+    ports:
+      - "57017:27017"
+    volumes:
+      - ./init-mongo:/docker-entrypoint-initdb.d:ro
+      - datarig-mongodata:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'quit(db.adminCommand(\"ping\").ok ? 0 : 1)'"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+
+  # MongoDB 8.0 single-node replica set (`rs0`) for testing `hello` primary discovery,
+  # `directConnection=true`, and multi-document transactions. Once healthy, initiate `rs0` and
+  # seed the dataset with `sh dev/init-mongo/init-rs.sh`. Only with `--profile mongodb-rs`:
+  # `docker compose --profile mongodb-rs up -d mongodb-rs`.
+  mongodb-rs:
+    image: mongo:8.0
+    container_name: datarig-mongo-rs
+    profiles: ["mongodb-rs"]
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "57019:27017"
+    volumes:
+      - datarig-mongorsdata:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'quit(db.adminCommand(\"ping\").ok ? 0 : 1)'"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+
   # The SSH bastion of the tests: OpenSSH with a key user (`tunnel`) and a password user
-  # (`pw`, password `datarig-pw`), forwarding only to `postgres`, `pgbouncer` and `mysql`,
+  # (`pw`, password `datarig-pw`), forwarding only to `postgres`, `pgbouncer`, `mysql`,
+  # `mongodb`, and the scratch TLS servers (`pg-tls.test`, `mysql-tls.test`, `mongo-tls.test`),
   # which the host reaches through it by those names. Keys are made at test time: `ssh/make-fixture.sh`
   # writes them to `ssh/.fixture` (or DATARIG_SSH_FIXTURE), then
   # `docker compose --profile ssh up -d --build ssh-bastion`.
@@ -147,3 +188,5 @@ volumes:
   datarig-mysqldata:
   datarig-mariadbdata:
   datarig-mssqldata:
+  datarig-mongodata:
+  datarig-mongorsdata:

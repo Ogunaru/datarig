@@ -266,7 +266,11 @@ pub fn order_completion(text: &str, cursor: usize, target: &Target, force: bool)
         let lower = typed.to_lowercase();
         let fits = |n: &str| if quoted { n.starts_with(&typed) } else { n.to_lowercase().starts_with(&lower) };
         for c in target.columns.iter().filter(|c| fits(&c.name)) {
-            let label = if quoted { d.force_quote_ident(&c.name) } else { d.engine().spec().sort.name(d, &c.name) };
+            let label = if quoted {
+                d.force_quote_ident(&c.name)
+            } else {
+                d.engine().spec().sort.name(datarig_core::sql::dialect::Language::Sql(d), &c.name)
+            };
             items.push(Candidate {
                 label,
                 kind: datarig_core::sql::complete::Kind::Column,

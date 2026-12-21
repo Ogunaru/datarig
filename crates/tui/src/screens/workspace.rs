@@ -1478,10 +1478,12 @@ pub(crate) fn draw_results(app: &mut App, area: Rect, buf: &mut Buffer) {
     // a resolved table).
     let defaults: Vec<Option<datarig_core::edit::DefaultShown>> = match &app.tab().results {
         Results::Rows(rs) if !rs.edit.batch.drafts().is_empty() => match &rs.edit.target {
-            crate::app::edit::Target::Ready(t) => {
-                let d = app.tab_dialect(app.tab().id);
-                t.columns.iter().map(|c| c.as_ref().map(|c| datarig_core::edit::default_shown(&c.column, d))).collect()
-            }
+            crate::app::edit::Target::Ready(t) => match app.tab_dialect(app.tab().id) {
+                Some(d) => {
+                    t.columns.iter().map(|c| c.as_ref().map(|c| datarig_core::edit::default_shown(&c.column, d))).collect()
+                }
+                None => Vec::new(),
+            },
             _ => Vec::new(),
         },
         _ => Vec::new(),

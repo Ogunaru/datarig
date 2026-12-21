@@ -19,8 +19,8 @@ pub enum QuickPurpose {
     /// Its most recent tab, else connect and open a console (focus in the editor).
     Open,
     /// Tab `tab` runs on the picked profile from now on; `run`: then run these statements, read
-    /// in that dialect (the tab's before it had a profile).
-    Bind { tab: TabId, run: Option<(Vec<String>, Dialect)> },
+    /// in that language (the tab's before it had a profile).
+    Bind { tab: TabId, run: Option<(Vec<String>, Language)> },
 }
 
 /// Why a level of the list has no rows to pick.

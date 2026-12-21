@@ -455,7 +455,7 @@ fn a_mariadb_tab_writes_mariadbs_edits_after_a_mysql_tab_said_its_own() {
     let mut h = profile(maria());
     read(&mut h, maria(), true);
     third_tab(&mut h, vec![mysql(v(8, 4, 6))]);
-    assert!(matches!(h.app.tab().exec.prepared.language().dialect(), Dialect::MariaDb(_)), "a MariaDB tab");
+    assert!(matches!(h.app.tab().exec.prepared.language().sql_dialect(), Some(Dialect::MariaDb(_))), "a MariaDB tab");
     change(&mut h, true);
     h.command("apply");
     let asked = counts(&mut h);

@@ -99,7 +99,7 @@ pub(crate) fn texts() -> Vec<String> {
 pub(crate) fn dialects() -> Vec<Dialect> {
     let mut out = Vec::new();
     for e in EngineId::ALL {
-        let engine = e.spec().language.dialect();
+        let Some(engine) = e.spec().language.sql_dialect() else { continue };
         for bits in 0..4u8 {
             for dollar_quotes in [DollarQuotes::NotRead, DollarQuotes::Read, DollarQuotes::NotKnown] {
                 let mode = MySqlMode {

@@ -315,7 +315,7 @@ impl App {
     /// [`TX_ROLLBACK_SERVER_MARGIN`] later, for the transaction only: it ends the session when
     /// the app could not (stalled, gone).
     pub(super) fn manual_idle_timeout(&self, t: &Tab) -> Option<Duration> {
-        let offered = match t.exec.prepared.language().dialect().engine().spec().session.server_idle_limit() {
+        let offered = match t.exec.prepared.language().engine().spec().session.server_idle_limit() {
             Fact::Known(()) => true,
             Fact::No(_) | Fact::Unknown(_) => false,
         };
@@ -332,8 +332,7 @@ impl App {
         let mut out = TxCheck::default();
         let Some(t) = self.tabs.get(id) else { return out };
         let manual = self.manual_commit(id);
-        let dialect = t.exec.prepared.language().dialect();
-        let rules = dialect.engine().spec().tx;
+        let rules = t.exec.prepared.language().engine().spec().tx;
         let mut open = t.exec.user_tx();
         // What the open transaction did before the run; once a statement of the run ends it, none.
         let (mut changes, mut rows) = t.exec.tx.as_ref().map_or((0, 0), |x| (x.changes, x.rows));
@@ -382,7 +381,7 @@ impl App {
                 open = false;
                 (changes, rows, pending) = (0, 0, 0);
             }
-            match block_change(sql, dialect) {
+            match t.exec.prepared.language().sql_dialect().and_then(|d| block_change(sql, d)) {
                 Some(o) => {
                     open = o;
                     (changes, rows, pending) = (0, 0, 0);
@@ -632,7 +631,7 @@ impl App {
         };
         // The user said yes to what the statement's risk asks for when it was run first.
         let before = self.dangerous(id, pid, std::slice::from_ref(&sql));
-        let read_in = self.tab_dialect(id);
+        let read_in = self.tab_prepared_language(id);
         self.ask_before_run_as(id, pid, vec![sql], vec![item], true, read_in);
         if let Some(c) = self.overlays.pushed_run_confirm_mut() {
             c.approved.extend(before);

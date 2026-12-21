@@ -508,12 +508,13 @@ impl App {
         table: &str,
         result: Result<&TableStructure, &DbError>,
     ) -> bool {
-        let (dialect, now) = (self.profile_language(Some(profile)).dialect(), self.now());
+        let (dialect, now) = (self.profile_language(Some(profile)).sql_dialect(), self.now());
         let Some(cache) = self.conns.checks_in_mut(profile, database) else { return false };
         let key = (schema.to_string(), table.to_string());
         match result {
             Ok(st) => {
-                cache.insert(key, TableChecks::Known(check_values(dialect, &st.checks)));
+                let values = dialect.map_or_else(Vec::new, |d| check_values(d, &st.checks));
+                cache.insert(key, TableChecks::Known(values));
                 true
             }
             Err(DbError::ServerTooOld | DbError::NotSupported) => {

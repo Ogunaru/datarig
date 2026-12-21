@@ -1,5 +1,5 @@
 # Only what a tunnel needs: logins with a key (user tunnel) or a password (user pw), local
-# forwarding to the test databases (and the TLS ones of dev/tls/up.sh), nothing else.
+# forwarding to the test databases (and the TLS ones of dev/tls/up.sh and dev/tls/up-mongo.sh), nothing else.
 Port 22
 HostKey /etc/ssh/ssh_host_ed25519_key
 HostKey /etc/ssh/ssh_host_rsa_key
@@ -10,7 +10,7 @@ KbdInteractiveAuthentication no
 AuthorizedKeysFile .ssh/authorized_keys
 AllowUsers tunnel pw
 AllowTcpForwarding local
-PermitOpen postgres:5432 pgbouncer:5432 mysql:3306 pg-tls.test:5432 mysql-tls.test:3306
+PermitOpen postgres:5432 pgbouncer:5432 mysql:3306 pg-tls.test:5432 mysql-tls.test:3306 mongodb:27017 mongo-tls.test:27017
 AllowAgentForwarding no
 X11Forwarding no
 PermitTTY no

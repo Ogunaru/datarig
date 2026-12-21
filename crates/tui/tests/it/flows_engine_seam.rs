@@ -360,7 +360,7 @@ fn tab_explain_answers_as_today() {
     let as_plan = |h: &Harness| h.app.text_plan_hint().is_some();
     seen.push(format!(
         "MySQL driver: read as {:?}, view as plan {}",
-        h.app.tab_language(h.app.tab().id).dialect().engine(),
+        h.app.tab_language(h.app.tab().id).engine(),
         as_plan(&h)
     ));
     h.app.profiles[0].driver = "redis".into();
@@ -368,7 +368,7 @@ fn tab_explain_answers_as_today() {
     let h = h.with_fake_driver();
     seen.push(format!(
         "no driver, a session open: read as {:?}, view as plan {}",
-        h.app.tab_language(h.app.tab().id).dialect().engine(),
+        h.app.tab_language(h.app.tab().id).engine(),
         as_plan(&h)
     ));
     // Each engine on its driver's key, and the two of the MySQL family on a `mariadb` profile.
@@ -2578,7 +2578,7 @@ fn a_first_run_waits_for_its_own_session_and_is_judged_on_it() {
         assert_eq!(executes(&mut h), [[sql]], "{sql}: sent once");
         let query = h.roles().iter().rposition(|r| *r == SessionRole::Query).expect("a query session");
         let read_in = h.driver.sessions.lock().unwrap()[query].read_in.clone();
-        assert_eq!(read_in, [Some(own.1.dialect())], "{sql}: judged in its session's dialect");
+        assert_eq!(read_in, [own.1.sql_dialect()], "{sql}: judged in its session's dialect");
     }
 }
 

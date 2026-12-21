@@ -74,7 +74,7 @@ pub async fn run(url: &str, one_way: Duration, runs: usize) -> Result<Value, Str
     let pages = s.next_pages(big, 3).await?;
     out.push(report("next_page", &pages));
     s.paging = PagingMode::NoHold;
-    let dialect = datarig_core::engine::expected("mysql").language().dialect();
+    let dialect = datarig_core::engine::expected("mysql").language().sql_dialect().expect("MySQL language is SQL");
     let judge =
         datarig_core::sql::risk::mysql::Judge::of(dialect).ok_or_else(|| "no judge for MySQL's dialect".to_string())?;
     let count = datarig_core::sql::risk::mysql::count_query(small, judge).map_err(|e| format!("{e:?}"))?;

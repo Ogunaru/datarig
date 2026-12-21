@@ -293,9 +293,10 @@ pub(crate) fn draw_monitor(app: &mut App, area: Rect, buf: &mut Buffer) {
     // The details' statement as shown, worked out here once per text (a frame only draws it).
     // As the profile's sessions said they read SQL (a MySQL sql_mode), not only the driver's
     // default.
-    let dialect = app.tab_language(id).dialect();
     let indent = app.prefs.format_indent.spaces();
-    if let Some(m) = app.monitor_mut_for_draw(id) {
+    if let Some(dialect) = app.tab_language(id).sql_dialect()
+        && let Some(m) = app.monitor_mut_for_draw(id)
+    {
         m.prepare_statement(dialect, indent);
     }
     let Some(m) = app.monitor_of(id) else { return };

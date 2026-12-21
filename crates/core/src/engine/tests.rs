@@ -393,7 +393,7 @@ fn rules_answer_the_language_before_and_after_the_server_said() {
     let maria = Language::Sql(Dialect::MariaDb(MySqlMode { ansi_quotes: true, ..MySqlMode::default() }));
     let family = expected("mysql");
     assert_eq!(Rules::Unbound.language(), pg);
-    assert_eq!(Rules::Unbound.language().dialect(), UNBOUND_TAB_DIALECT);
+    assert_eq!(Rules::Unbound.language().sql_dialect(), Some(UNBOUND_TAB_DIALECT));
     // Before the server said: the last language said of an expected engine, else the driver's.
     let before = |expected: &Expected, last| Rules::Expected { expected: expected.clone(), last, driver: my };
     assert_eq!(before(&family, None).language(), my);
@@ -958,12 +958,12 @@ fn sql_server_dates_read_alike_under_every_date_format() {
 /// with a comment (an executable one runs code) or more in it.
 #[test]
 fn only_the_settings_an_apply_refusal_names_keep_pending_changes() {
-    use crate::sql::dialect::{Dialect, MySqlMode};
+    use crate::sql::dialect::{Dialect, Language, MySqlMode};
     let rules = |id: EngineId| match id.spec().edit {
         Fact::Known(r) => r,
         _ => panic!("{id:?} takes edits"),
     };
-    let ms = Dialect::Mssql;
+    let ms = Language::Sql(Dialect::Mssql);
     for sql in ["SET ANSI_WARNINGS ON", "set ansi_warnings on;", "  SET  ANSI_WARNINGS\nON ; "] {
         assert!(rules(EngineId::SqlServer).keeps_pending(ms, sql), "{sql:?}");
     }
@@ -982,8 +982,8 @@ fn only_the_settings_an_apply_refusal_names_keep_pending_changes() {
         assert!(!rules(EngineId::SqlServer).keeps_pending(ms, sql), "{sql:?}");
     }
     for (id, d) in [
-        (EngineId::MySql, Dialect::MySql(MySqlMode::default())),
-        (EngineId::MariaDb, Dialect::MariaDb(MySqlMode { ansi_quotes: true, ..MySqlMode::default() })),
+        (EngineId::MySql, Language::Sql(Dialect::MySql(MySqlMode::default()))),
+        (EngineId::MariaDb, Language::Sql(Dialect::MariaDb(MySqlMode { ansi_quotes: true, ..MySqlMode::default() }))),
     ] {
         for sql in [
             "SET SESSION sql_notes = 1",
@@ -1013,7 +1013,9 @@ fn only_the_settings_an_apply_refusal_names_keep_pending_changes() {
         assert!(!rules(id).keeps_pending(d, "SET ANSI_WARNINGS ON"), "{id:?}: SQL Server's");
     }
     assert!(!rules(EngineId::SqlServer).keeps_pending(ms, "SET SESSION sql_notes = 1"), "MySQL's");
-    for (id, d) in [(EngineId::Postgres, Dialect::Postgres), (EngineId::Sqlite, Dialect::Sqlite)] {
+    for (id, d) in
+        [(EngineId::Postgres, Language::Sql(Dialect::Postgres)), (EngineId::Sqlite, Language::Sql(Dialect::Sqlite))]
+    {
         for sql in ["SET ANSI_WARNINGS ON", "SET SESSION sql_notes = 1", "SET search_path = public"] {
             assert!(!rules(id).keeps_pending(d, sql), "{id:?} {sql:?}");
         }

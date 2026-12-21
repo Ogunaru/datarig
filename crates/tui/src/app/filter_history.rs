@@ -391,7 +391,7 @@ impl App {
         let Some(key) = self.filter_history_key(id) else { return };
         let filter = table_query::filter_text(q).unwrap_or_default().to_string();
         let keys: Vec<_> = q.order.iter().filter(|k| k.origin == KeyOrigin::User).cloned().collect();
-        let order = datarig_core::query::order_text(&keys, self.tab_dialect(id));
+        let order = self.tab_dialect(id).map_or_else(String::new, |d| datarig_core::query::order_text(&keys, d));
         // Only texts the filter dialog's fields hold as they are: a pick never alters what it fills in.
         if (filter.trim().is_empty() && order.trim().is_empty())
             || !TextInput::holds(&filter)

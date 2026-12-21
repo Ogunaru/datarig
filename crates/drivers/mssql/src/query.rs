@@ -755,7 +755,7 @@ fn number(row: &tiberius::Row, i: usize) -> Result<i32, DbError> {
 
 /// The first word of a statement, upper case (comments before it are skipped).
 fn keyword(sql: &str) -> String {
-    lex_in(sql, crate::engine::spec().language.dialect())
+    lex_in(sql, crate::engine::spec().language.sql_dialect().expect("SQL Server language is SQL"))
         .into_iter()
         .find(|t| !t.is_trivia())
         .filter(|t| matches!(t.kind, Tok::Keyword | Tok::Ident))

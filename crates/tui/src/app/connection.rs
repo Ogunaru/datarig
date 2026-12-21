@@ -931,7 +931,7 @@ impl App {
             }
             return t;
         }
-        let query = table.query(self.profile_language(Some(id)).dialect());
+        let query = self.profile_language(Some(id)).sql_dialect().map_or_else(String::new, |d| table.query(d));
         self.leave_tab();
         let tab = self.tabs.open(TabKind::Table, Some(id), Editor::new(&query));
         self.sync_tab_language(tab);

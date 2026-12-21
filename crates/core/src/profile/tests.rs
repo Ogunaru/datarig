@@ -41,6 +41,14 @@ fn a_profile_is_exposed_when_it_connects_directly_to_another_machine() {
     assert!(dsn("host=localhost,db.example dbname=app").exposed());
     assert!(dsn("host=db hostaddr=10.0.0.5").exposed());
     assert!(dsn("postgres://u@h1,h2/db").exposed());
+    // MongoDB URLs: local single-host is local; remote, multi-host, and Atlas SRV are exposed.
+    assert!(!dsn("mongodb://localhost:27017/app").exposed());
+    assert!(!dsn("mongodb://127.0.0.1:27017/app").exposed());
+    assert!(!dsn("mongodb://[::1]:27017/app").exposed());
+    assert!(dsn("mongodb://db.example:27017/app").exposed());
+    assert!(dsn("mongodb://localhost:27017,db.example:27017/app").exposed());
+    assert!(dsn("mongodb+srv://cluster0.abcde.mongodb.net/app").exposed());
+    assert!(dsn("mongodb://invalid").exposed());
 }
 
 #[test]

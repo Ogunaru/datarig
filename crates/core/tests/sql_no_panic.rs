@@ -129,7 +129,7 @@ fn lexing_modes() -> Vec<MySqlMode> {
 fn every_engine(modes: &[MySqlMode]) -> Vec<Dialect> {
     let mut out = Vec::new();
     for e in EngineId::ALL {
-        let d = e.spec().language.dialect();
+        let Some(d) = e.spec().language.sql_dialect() else { continue };
         for m in modes {
             let d = d.with_mode(*m);
             if !out.contains(&d) {

@@ -288,7 +288,7 @@ impl App {
         // case (a name typed in a statement) is the one table spelt so, never one of several.
         let start = k.table_id(&r.start.schema, &r.start.name).or_else(|| {
             // The profile's engine: a Relations tab has no session of its own.
-            if !self.tab_language(t.id).dialect().names_ignore_case() {
+            if !self.tab_language(t.id).sql_dialect().is_some_and(|d| d.names_ignore_case()) {
                 return None;
             }
             let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
@@ -778,7 +778,8 @@ impl App {
         }
         // Written as SQL writes names in the tab's dialect: each part unquoted.
         let usage = || Notice::new(Label::RelationsCommandUsage, Level::Error);
-        let (schema, table) = match self.tab_dialect(t.id).name_parts(name).as_deref() {
+        let Some(d) = self.tab_dialect(t.id) else { return Err(usage()) };
+        let (schema, table) = match d.name_parts(name).as_deref() {
             Some([s, t]) => (s.clone(), t.clone()),
             Some([t]) => (schema.ok_or_else(usage)?, t.clone()),
             _ => return Err(usage()),
@@ -852,7 +853,7 @@ impl App {
             return Err(not_connected());
         }
         let Some(profile) = self.tab().profile else { return Err(not_connected()) };
-        let d = self.tab_dialect(self.tab().id);
+        let Some(d) = self.tab_dialect(self.tab().id) else { return Err(not_connected()) };
         // In Insert mode the cursor sits after the word just typed.
         let typing = self.tab().editor.mode == crate::widgets::editor::Mode::Insert;
         let (_, text, state, c) = self.tab_mut().editor.completion_context();
@@ -876,7 +877,7 @@ impl App {
         let object = t.doc.ddl.as_ref().and_then(|d| ddl_schema(&d.object));
         let own = match object.or(self.tab_path(t).first().map(String::as_str)) {
             Some(s) => s == schema,
-            None => self.tab_dialect(t.id).file_schema() == Some(schema.as_str()),
+            None => self.tab_dialect(t.id).and_then(|d| d.file_schema()) == Some(schema.as_str()),
         };
         if own { name.clone() } else { format!("{schema}.{name}") }
     }

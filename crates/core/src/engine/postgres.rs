@@ -272,7 +272,8 @@ impl TextRules for PgText {
 struct PgRisk;
 
 impl RiskRules for PgRisk {
-    fn new_classifier(&self, d: Dialect, j: Judged) -> Classifier {
+    fn new_classifier(&self, lang: Language, j: Judged) -> Classifier {
+        let d = lang.sql_dialect().expect("SQL engine");
         match j {
             // PostgreSQL has no sibling engine: its sessions are judged on its own rules.
             Judged::Own | Judged::WithSibling => Classifier::new(Language::Sql(d)),
@@ -755,7 +756,7 @@ impl EditRules for PgEdits {
     }
 
     /// None: no Apply refusal of PostgreSQL's says to run a statement.
-    fn keeps_pending(&self, _: Dialect, _: &str) -> bool {
+    fn keeps_pending(&self, _: Language, _: &str) -> bool {
         false
     }
 }
@@ -1057,8 +1058,8 @@ impl SortRules for PgSort {
     }
 
     /// Quoted only when a bare name would not read back as the same column.
-    fn name(&self, d: Dialect, name: &str) -> String {
-        d.quote_ident(name)
+    fn name(&self, lang: Language, name: &str) -> String {
+        lang.sql_dialect().expect("SQL engine").quote_ident(name)
     }
 
     /// No: a name the reader takes bare stays the column's, as it always has.

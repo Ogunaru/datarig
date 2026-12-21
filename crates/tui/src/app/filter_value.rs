@@ -455,7 +455,10 @@ impl App {
         class: Option<StorageClass>,
     ) -> Result<Value, Box<Off>> {
         let m = &rs.columns[col].meta;
-        let from = ValuesFrom { dialect: self.tab_dialect(t.id), meta: m, read_in: &rs.read_in };
+        let Some(dialect) = self.tab_dialect(t.id) else {
+            return Err(Box::new(Off::said(Notice::new(Label::TableFilterByValueOffUnread, Level::Info))));
+        };
+        let from = ValuesFrom { dialect, meta: m, read_in: &rs.read_in };
         let zone = self.tab_keys(t).catalog().and_then(|k| k.server_zone());
         admit(&from, zone, t.exec.values.as_ref(), v, class).map_err(|why| {
             let n = match &why {

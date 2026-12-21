@@ -160,7 +160,7 @@ impl App {
         if self.filter_history_key(id).is_none() {
             return false;
         }
-        let named = matches!(self.tab_dialect(id).engine().spec().catalogue.invisible(), Fact::Known(()));
+        let named = matches!(self.tab_prepared_language(id).engine().spec().catalogue.invisible(), Fact::Known(()));
         if !named {
             return false;
         }
@@ -204,7 +204,7 @@ impl App {
     /// not read them, its keys are not read yet, or its table has none. `None` when they can
     /// (and always while they are chosen: they can be left out again).
     pub(crate) fn invisible_refusal(&self, id: TabId) -> Option<Notice> {
-        if let Fact::No(why) = self.tab_dialect(id).engine().spec().catalogue.invisible() {
+        if let Fact::No(why) = self.tab_prepared_language(id).engine().spec().catalogue.invisible() {
             let why = self.i18n.msg(&super::engine_why::why_text(&why)).to_string();
             return Some(Notice::new(Msg::TableInvisibleRefused { why }, Level::Info));
         }

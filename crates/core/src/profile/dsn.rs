@@ -245,11 +245,23 @@ pub fn secret_span(text: &str) -> Option<(usize, usize)> {
     Some((lead + scheme_end + colon + 1, lead + scheme_end + at))
 }
 
-/// Whether `text` is written as a URL (`postgres://`, `postgresql://`, `mysql://`,
-/// `mariadb://`), whether or not it is one [`parse`] reads.
+/// Whether `text` is written as a URL (`postgres://`, `postgresql://`, `mysql://`, `mariadb://`,
+/// `sqlserver://`, `mssql://`, `mongodb://`, `mongodb+srv://`), whether or not it is one [`parse`]
+/// reads.
 pub fn is_url(text: &str) -> bool {
     let t = text.trim();
-    ["postgres://", "postgresql://", "mysql://", "mariadb://"].iter().any(|p| strip_prefix_ci(t, p).is_some())
+    [
+        "postgres://",
+        "postgresql://",
+        "mysql://",
+        "mariadb://",
+        "sqlserver://",
+        "mssql://",
+        "mongodb://",
+        "mongodb+srv://",
+    ]
+    .iter()
+    .any(|p| strip_prefix_ci(t, p).is_some())
 }
 
 /// The query parameters of a URL, decoded, also of one [`parse`] refuses (several hosts, as

@@ -100,7 +100,8 @@ impl TextRules for SqliteText {
 struct SqliteRisk;
 
 impl RiskRules for SqliteRisk {
-    fn new_classifier(&self, d: Dialect, j: Judged) -> Classifier {
+    fn new_classifier(&self, lang: Language, j: Judged) -> Classifier {
+        let d = lang.sql_dialect().expect("SQL engine");
         match j {
             // SQLite has no sibling engine: its text is judged on its own rules.
             Judged::Own | Judged::WithSibling => Classifier::new(Language::Sql(d)),
@@ -523,8 +524,8 @@ impl SortRules for SqliteSort {
     }
 
     /// Always quoted: a bare name may be a keyword the library reads as one.
-    fn name(&self, d: Dialect, name: &str) -> String {
-        d.force_quote_ident(name)
+    fn name(&self, lang: Language, name: &str) -> String {
+        lang.sql_dialect().expect("SQL engine").force_quote_ident(name)
     }
 
     /// The names of [`BARE_CALLS`].
@@ -558,7 +559,7 @@ impl EditRules for SqliteEdits {
     }
 
     /// None: no Apply refusal of SQLite's says to run a statement.
-    fn keeps_pending(&self, _: Dialect, _: &str) -> bool {
+    fn keeps_pending(&self, _: Language, _: &str) -> bool {
         false
     }
 }
@@ -692,7 +693,7 @@ impl FilterSql for SqliteFilter {
         let d = t.dialect;
         let p = self.text_literal(t, c.pattern);
         let e = d.quote_literal(&c.escape.to_string());
-        let col = SqliteSort.name(d, c.col);
+        let col = SqliteSort.name(Language::Sql(d), c.col);
         let not = if c.negated { "NOT " } else { "" };
         match c.case {
             CaseMode::Server => Ok(format!("{col} {not}LIKE {p} ESCAPE {e}")),

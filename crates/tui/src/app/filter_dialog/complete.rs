@@ -70,7 +70,10 @@ impl App {
     pub(super) fn filter_dialog_sql_typed(&mut self, changed: bool, typed: Option<char>) {
         let Some(tab) = self.filter_dialog().map(|d| d.tab) else { return };
         let open = self.tab().popup.as_ref().is_some_and(|p| matches!(p.owner, PopupOwner::Dialog(_)));
-        let d = self.tab_dialect(tab);
+        let Some(d) = self.tab_dialect(tab) else {
+            self.filter_dialog_popup_close();
+            return;
+        };
         let values = self
             .tab()
             .popup

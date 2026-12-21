@@ -886,10 +886,17 @@ impl Default for Language {
 }
 
 impl Language {
-    /// The SQL dialect of the text.
-    pub fn dialect(self) -> Dialect {
+    /// The engine whose text this is.
+    pub fn engine(self) -> EngineId {
         match self {
-            Self::Sql(d) => d,
+            Self::Sql(d) => d.engine(),
+        }
+    }
+
+    /// The SQL dialect of the text, or `None` for non-SQL languages.
+    pub fn sql_dialect(self) -> Option<Dialect> {
+        match self {
+            Self::Sql(d) => Some(d),
         }
     }
 }

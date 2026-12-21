@@ -197,7 +197,7 @@ struct ModelKey {
     sending: bool,
     /// The tab's dialect and the session's values the rows were read in: whether a value as read
     /// is shown whole.
-    dialect: Dialect,
+    dialect: Option<Dialect>,
     read_in: ReadIn,
     /// How the session writes dates as text now (a pasted value of a `styled` column is judged
     /// by it).
@@ -453,7 +453,7 @@ impl App {
     /// not shown whole.
     pub(super) fn cells_not_whole(&self, t: &Tab, rs: &ResultSet) -> BTreeSet<(usize, usize)> {
         let zone = self.tab_keys(t).catalog().and_then(|k| k.server_zone());
-        not_whole(self.tab_dialect(t.id), rs, zone)
+        self.tab_dialect(t.id).map_or_else(BTreeSet::new, |d| not_whole(d, rs, zone))
     }
 
     fn make_changes(
@@ -482,7 +482,7 @@ impl App {
         .collect::<Vec<_>>()
         .join(" · ");
         let f = edit::format(format);
-        let dialect = f.language().dialect();
+        let dialect = f.language().sql_dialect().expect("edit format language is SQL");
         let names: Vec<String> = rs.columns.iter().map(|c| c.meta.name.clone()).collect();
         // Sent and not answered: the statements sent, as they were judged when sent.
         if let Some(a) = rs.edit.applying.as_deref().filter(|_| sending(rs)) {
@@ -502,7 +502,7 @@ impl App {
             let problems = Vec::new();
             return ChangesModel { title, summary, problems, list, entries, sql, dialect, planned, why_not };
         }
-        let not_whole = not_whole(self.tab_dialect(t.id), rs, zone);
+        let not_whole = self.tab_dialect(t.id).map_or_else(BTreeSet::new, |d| not_whole(d, rs, zone));
         let whole = |r: usize, c: usize| !not_whole.contains(&(r, c));
         // What was counted for other changes is not theirs.
         let none = Checks::default();

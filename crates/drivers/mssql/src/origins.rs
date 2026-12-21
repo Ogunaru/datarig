@@ -31,7 +31,7 @@ const DESCRIBE: &str = "SELECT CAST(d.is_hidden AS int), d.name, d.source_schema
 
 /// Whether the columns of `sql`'s result are described before it runs: it reads one table.
 pub(crate) fn wanted(sql: &str) -> bool {
-    single_table(crate::engine::spec().language.dialect(), sql).is_ok()
+    single_table(crate::engine::spec().language.sql_dialect().expect("SQL Server language is SQL"), sql).is_ok()
 }
 
 /// `sql`'s description, unless the run is stopped first. A description the server refuses (an

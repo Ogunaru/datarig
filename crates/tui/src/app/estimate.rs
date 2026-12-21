@@ -83,7 +83,10 @@ impl App {
         let Ok(verdict) = query::check_filter_in(text, &name, &target, &self.classifier(id), read_only.as_ref()) else {
             return off(Label::ResultsEstimateOffCalls, Label::ResultsEstimateCalls);
         };
-        match query::estimate_allowed(&verdict, text, self.tab_dialect(id)) {
+        let Some(dialect) = self.tab_dialect(id) else {
+            return off(Label::ResultsEstimateOffCalls, Label::ResultsEstimateCalls);
+        };
+        match query::estimate_allowed(&verdict, text, dialect) {
             Ok(()) => Ok(()),
             Err(EstimateOff::Calls) => off(Label::ResultsEstimateOffCalls, Label::ResultsEstimateCalls),
             Err(EstimateOff::Subquery) => off(Label::ResultsEstimateOffSubquery, Label::ResultsEstimateSubquery),

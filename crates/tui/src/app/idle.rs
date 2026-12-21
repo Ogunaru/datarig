@@ -57,7 +57,7 @@ pub use datarig_core::engine::TX_ROLLBACK_ANSWER_WAIT;
 /// How long tab `t`'s session may take to answer the rollback of its idle transaction, as its
 /// engine says.
 fn rollback_wait(t: &Tab) -> Duration {
-    t.exec.prepared.language().dialect().engine().spec().tx.rollback_wait()
+    t.exec.prepared.language().engine().spec().tx.rollback_wait()
 }
 
 /// PostgreSQL's server ends a session whose transaction opened for manual commit sat idle for

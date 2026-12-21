@@ -640,7 +640,7 @@ impl App {
     pub(crate) fn table_target(&self, id: TabId) -> Option<Target> {
         let t = self.tabs.get(id).filter(|t| t.is_table())?;
         let table = t.doc.table.as_ref()?;
-        let d = self.tab_dialect(id);
+        let d = self.tab_dialect(id)?;
         let held = t.doc.table_query.as_ref().is_some_and(|q| q.shown.is_some());
         // The keys that make an order total: only the key-only read's, for the session as it
         // is now (rows of tables that inherit from it are read too: its keys do not hold).
@@ -1412,7 +1412,7 @@ impl App {
     /// ([`LockState`]); `None` when they never do (its engine's reads take no row locks).
     pub(in crate::app) fn lock_state(&self, id: TabId) -> Option<LockState> {
         let t = self.tabs.get(id)?;
-        if !t.exec.prepared.language().dialect().engine().spec().tx.reads_lock_rows() {
+        if !t.exec.prepared.language().engine().spec().tx.reads_lock_rows() {
             return None;
         }
         let e = &t.exec;
@@ -1546,7 +1546,7 @@ impl App {
     pub(super) fn table_capped_sql(&self, id: TabId) -> Option<String> {
         let tq = self.table_query(id)?;
         let q = tq.shown.as_ref().filter(|q| q.limit.is_some())?;
-        let d = self.tabs.get(id)?.exec.prepared.language().dialect();
+        let d = self.tabs.get(id)?.exec.prepared.language().sql_dialect()?;
         Some(query::capped(&tq.shown_run()?.sql, q, d))
     }
 
@@ -1668,7 +1668,7 @@ impl App {
         if !self.rows_shown_applied(id) {
             return self.flash(Notice::new(Label::TableSortNotShown, Level::Warning));
         }
-        let d = self.tab_dialect(id);
+        let Some(d) = self.tab_dialect(id) else { return };
         let Some(tq) = self.table_query(id) else { return };
         let base = tq.shown.clone().unwrap_or_else(|| tq.applied().clone());
         let q = Query { order: keys_of(&base.order, &name), ..base };

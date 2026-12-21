@@ -238,7 +238,7 @@ fn a_waiting_run_is_not_sent_when_its_profiles_driver_changes() {
     h.driver.mysql.store(true, Ordering::SeqCst);
     h.ctrl('s');
     assert!(!h.form_open(), "saved");
-    assert!(matches!(h.app.tab_language(id).dialect(), Dialect::MySql(_)), "the tab follows the driver");
+    assert!(matches!(h.app.tab_language(id).sql_dialect(), Some(Dialect::MySql(_))), "the tab follows the driver");
     h.sent();
     h.db(DbEvent::Connected);
     assert!(executes(&mut h).is_empty(), "nothing is sent");
@@ -311,7 +311,7 @@ fn save_as_postgresql(h: &mut Harness) {
     try_save_as_postgresql(h);
     assert!(!h.form_open(), "saved");
     let id = h.app.tab().id;
-    assert_eq!(h.app.tab_language(id).dialect(), Dialect::Postgres, "the tab follows the driver");
+    assert_eq!(h.app.tab_language(id).sql_dialect(), Some(Dialect::Postgres), "the tab follows the driver");
 }
 
 /// The run reaches no session of the MySQL driver: it waits for the connection made with the

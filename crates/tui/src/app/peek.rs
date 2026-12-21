@@ -382,7 +382,9 @@ impl App {
     /// table's key, past the checks of a table tab's filter and those a count goes by; or why
     /// there is none.
     fn peek_sql(&self, id: TabId, pid: ProfileId, o: &FollowOpen) -> Result<String, Notice> {
-        let d = self.tab_dialect(id);
+        let Some(d) = self.tab_dialect(id) else {
+            return Err(Notice::new(Msg::PeekFailed { error: String::new() }, Level::Warning));
+        };
         let table =
             TableName { database: o.database.clone(), schema: o.table.schema.clone(), name: o.table.name.clone() };
         let refused = |why: String| Notice::new(Msg::PeekFailed { error: why }, Level::Warning);
@@ -498,7 +500,7 @@ impl App {
     fn peek_on_own(&self) -> bool {
         let t = self.tab();
         let held = matches!(t.exec.paging, Paging::Open { .. }) || t.exec.running.is_some_and(|r| r.fetch);
-        held && self.tab_dialect(t.id).engine().spec().session.peek_on_own_session()
+        held && self.tab_prepared_language(t.id).engine().spec().session.peek_on_own_session()
     }
 
     /// Read the active tab's peek on a session of its own (see the module), or say why not.
@@ -507,7 +509,7 @@ impl App {
         let id = t.id;
         let in_tx =
             t.exec.in_block || t.exec.autocommit_off || matches!(t.exec.paging, Paging::Open { in_block: true, .. });
-        let rule = self.tab_dialect(id).engine().spec().session.own_session_values();
+        let rule = self.tab_prepared_language(id).engine().spec().session.own_session_values();
         let refused = match (in_tx, rule) {
             (true, _) => Err(Notice::new(Label::PeekOwnTx, Level::Warning)),
             (false, OwnValues::Said) => match t.exec.values.clone() {

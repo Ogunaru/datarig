@@ -153,7 +153,7 @@ pub(crate) fn module_text(body: &str, ansi_nulls: bool, quoted_identifier: bool)
 
 /// The dialect SQL Server's text is read and written in.
 fn dialect() -> Dialect {
-    crate::engine::spec().language.dialect()
+    crate::engine::spec().language.sql_dialect().expect("SQL Server language is SQL")
 }
 
 fn verbatim(home: &str, schema: &str, name: &str, text: String) -> DdlSource {

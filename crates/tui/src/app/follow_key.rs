@@ -391,7 +391,7 @@ impl App {
         let traced: Vec<Option<Traced>> = (0..rs.columns.len()).map(|i| self.traced(t, k, i)).collect();
         let found = hops(k, graph, way, &traced, col).map_err(|why| match why {
             // Not offered in the menu: the cell has no key to follow, nothing to wait for.
-            NoHop::Untraced if self.tab_dialect(t.id).engine().spec().catalogue.origins_of_one_table_only() => {
+            NoHop::Untraced if self.tab_prepared_language(t.id).engine().spec().catalogue.origins_of_one_table_only() => {
                 Box::new(Off::said(Notice::new(Label::FollowNoOriginOneTable, Level::Info)))
             }
             NoHop::Untraced => Box::new(Off::said(Notice::new(Label::FollowNoOrigin, Level::Info))),
@@ -532,7 +532,7 @@ impl App {
             return Err(Box::new(Off::said(warn(Msg::Label(Label::FollowNoRow)))));
         };
         let row = t.grid.row;
-        let d = self.tab_dialect(t.id);
+        let Some(d) = self.tab_dialect(t.id) else { return Err(target_off(Msg::Label(Label::FollowUnseen))) };
         let mut values = Vec::with_capacity(pairs.len());
         let mut facts = Vec::with_capacity(pairs.len());
         for (column, i) in pairs {

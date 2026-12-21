@@ -310,7 +310,7 @@ impl StatementList {
     /// comments): a statement of its own, which no `;` ended.
     fn split_lines(&self, dbms: Dbms, text: &str) -> Vec<String> {
         use datarig_core::sql::lexer::{Tok, lex_in};
-        let dialect = dbms.language().dialect();
+        let Some(dialect) = dbms.language().sql_dialect() else { return vec![text.to_string()] };
         let mut cuts = vec![0];
         let mut line_start = false;
         // Inside an executable comment (`/*! … */`): its lines are one piece of the statement.

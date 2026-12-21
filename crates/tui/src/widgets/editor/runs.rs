@@ -213,7 +213,8 @@ impl Editor {
         let state = self.state_at(start);
         self.exit_visual();
         // In SQL Server, each `GO` batch whole: a variable lives for its batch.
-        let stmts = runs_from(&sel, self.lang.dialect(), state);
+        let Some(dialect) = self.lang.sql_dialect() else { return (Vec::new(), Vec::new()) };
+        let stmts = runs_from(&sel, dialect, state);
         let spans = match base {
             Some(base) => stmts.iter().map(|s| Span::new(base + s.start, base + s.end, s.end > s.body_end)).collect(),
             None => Vec::new(),
@@ -375,7 +376,7 @@ impl Editor {
             return None;
         }
         let before: Vec<_> = toks.iter().take_while(|t| t.end <= at).collect();
-        let dialect = self.lang.dialect();
+        let dialect = self.lang.sql_dialect()?;
         let there = before.iter().fold(state, |st, t| st.after(t, &text, dialect));
         if there.delimiter != s.delim {
             return None;
@@ -403,7 +404,8 @@ impl Editor {
     /// start) and up to the last `;` (unless to its end); more lines when a span is not inside
     /// that.
     pub(super) fn check_spans(&mut self, active: bool, pick: impl Fn(&Span) -> bool) {
-        if runs_need_whole_text(self.lang.dialect()) {
+        let Some(dialect) = self.lang.sql_dialect() else { return };
+        if runs_need_whole_text(dialect) {
             return self.check_whole_spans(active, pick);
         }
         // Spans that only moved: checked up to their first token.
@@ -452,7 +454,6 @@ impl Editor {
             let toks = self.lex(&region, state);
             // The terminator in effect where each token starts: the region's, unless a client
             // command line (MySQL's `DELIMITER`) in it changes it.
-            let dialect = self.lang.dialect();
             let delims: Vec<(usize, Delimiter)> = if toks.iter().any(|t| t.kind == Tok::Directive) {
                 toks.iter()
                     .scan(state, |st, t| {
@@ -476,7 +477,7 @@ impl Editor {
                 toks.iter().rfind(|t| t.ends_statement()).map_or(0, |t| base + t.end)
             };
             // Each statement by its start: its body's end and its end; and their ends in order.
-            let split = split_from(&region, self.lang.dialect(), state);
+            let split = split_from(&region, dialect, state);
             let stmts: HashMap<usize, (usize, usize)> =
                 split.iter().map(|st| (base + st.start, (base + st.body_end, base + st.end))).collect();
             let ends: Vec<usize> = split.iter().map(|st| base + st.end).collect();

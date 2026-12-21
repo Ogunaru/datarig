@@ -674,7 +674,9 @@ impl App {
             TableChecks::Known(v) => Some(v.as_slice()),
             TableChecks::Asked | TableChecks::Failed(_) => None,
         };
-        let dialect = self.tab_dialect(self.tab().id);
+        let Some(dialect) = self.tab_dialect(self.tab().id) else {
+            return datarig_core::sql::complete::Outcome { completion: None, wants_checks: None };
+        };
         complete_with(text, off, catalog, force, &path, dialect, state, &lookup, quote_always)
     }
 
@@ -749,7 +751,7 @@ impl App {
     /// identifier character typed while it is scheduled keeps it so: `shop.u`, `'p`); with no
     /// delay it opens at once.
     pub(super) fn on_typed(&mut self, c: char) {
-        let quote = self.tab_dialect(self.tab().id).string_quotes().contains(&c);
+        let quote = self.tab_dialect(self.tab().id).is_some_and(|d| d.string_quotes().contains(&c));
         let pending = is_ident_char(c) && self.tab().completion_due.is_some();
         if self.tab().popup.is_some() {
             self.update_completion(false);
@@ -820,7 +822,7 @@ impl App {
         if matches!(ev, EdEvent::Changed { .. }) {
             self.edited();
         }
-        let quotes = self.tab_dialect(self.tab().id).string_quotes();
+        let quotes = self.tab_dialect(self.tab().id).map_or(&[][..], |d| d.string_quotes());
         let t = self.tabs.active_mut();
         // A popup of values is refined by any character typed in its literal.
         let values = t.popup.as_ref().is_some_and(|p| p.items.first().is_some_and(|c| c.kind == Kind::Value));

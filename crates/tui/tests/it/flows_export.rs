@@ -1175,8 +1175,8 @@ fn users_tab_on(engine: &str, charset: Option<&str>) -> Harness {
         _ => EngineId::MariaDb,
     };
     let tab = h.app.tab().id;
-    assert_eq!(h.app.tab_language(tab).dialect().engine(), want, "the tab's rules are {engine}'s");
-    assert_eq!(h.app.tab().exec.prepared.language().dialect().engine(), want, "the tab's session is {engine}'s");
+    assert_eq!(h.app.tab_language(tab).engine(), want, "the tab's rules are {engine}'s");
+    assert_eq!(h.app.tab().exec.prepared.language().engine(), want, "the tab's session is {engine}'s");
     h
 }
 
@@ -1575,7 +1575,7 @@ fn an_sql_export_of_rows_read_on_another_engine_is_refused() {
     }
     h.type_text("local-pg");
     h.key(KeyCode::Enter);
-    assert_eq!(h.app.tab_language(tab).dialect().engine(), EngineId::Postgres);
+    assert_eq!(h.app.tab_language(tab).engine(), EngineId::Postgres);
     let held = dir.join("held.sql");
     h.app.transient = None;
     h.command(&format!("export fetched {}", held.display()));

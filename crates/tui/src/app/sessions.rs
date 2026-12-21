@@ -330,8 +330,8 @@ impl App {
         let last = profile
             .and_then(|p| self.conns.get(p))
             .and_then(|c| c.language)
-            .filter(|l| expected.admits(l.dialect().engine()));
-        let engine = last.map(|l| l.dialect().engine()).or_else(|| expected.named());
+            .filter(|l| expected.admits(l.engine()));
+        let engine = last.map(|l| l.engine()).or_else(|| expected.named());
         let dbms = engine.map_or_else(
             || cfg.dbms().map_or(cfg.driver.clone(), |d| d.display().to_string()),
             |e| crate::app::profiles::engine_name(e).to_string(),

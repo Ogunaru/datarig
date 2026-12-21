@@ -318,7 +318,9 @@ impl App {
     /// STDIN` and `COPY … TO STDOUT` need the COPY protocol, which the app does not carry yet
     /// (sent, the first broke the tab's connection).
     pub(super) fn unsupported(&self, tab: TabId, statements: &[String]) -> Option<Notice> {
-        if let Some(refused) = go_refusal(statements, self.tab_dialect(tab)) {
+        if let Some(d) = self.tab_dialect(tab)
+            && let Some(refused) = go_refusal(statements, d)
+        {
             return Some(refused);
         }
         let classifier = self.classifier(tab).fresh();
@@ -391,7 +393,7 @@ impl App {
         pid: ProfileId,
         statements: Vec<String>,
         items: Vec<Dangerous>,
-        read_in: Dialect,
+        read_in: Language,
     ) {
         self.ask_before_run_as(id, pid, statements, items, false, read_in)
     }
@@ -405,7 +407,7 @@ impl App {
         statements: Vec<String>,
         items: Vec<Dangerous>,
         as_is: bool,
-        read_in: Dialect,
+        read_in: Language,
     ) {
         let Some((binding, generation)) = self.tabs.get(id).map(|t| (t.binding, t.exec.generation)) else { return };
         self.make_way_for_question();

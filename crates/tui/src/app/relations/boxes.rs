@@ -630,7 +630,7 @@ impl App {
     fn relations_copy_join(&mut self, l: &Layout, focus: usize) {
         let Some(edge) = self.relations_line(l, focus) else { return };
         let t = self.tab();
-        let d = self.tab_dialect(t.id);
+        let Some(d) = self.tab_dialect(t.id) else { return };
         let keys = self.tab_keys(t);
         let names = keys.catalog().zip(keys.graph()).and_then(|(k, g)| link_names(k, g, edge));
         let Some(n) = names else {

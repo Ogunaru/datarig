@@ -65,7 +65,8 @@ impl Editor {
     /// `gc` over lines `first..=last` as one undo step; the cursor goes to `to` first (an undo
     /// puts it back there) and keeps its byte in the line, as Neovim's does.
     pub(super) fn comment_lines(&mut self, first: usize, last: usize, to: Pos) -> EdEvent {
-        let new = toggle(&self.lines[first..=last], self.lang.dialect());
+        let Some(dialect) = self.lang.sql_dialect() else { return EdEvent::Moved };
+        let new = toggle(&self.lines[first..=last], dialect);
         let changed = new.iter().zip(&self.lines[first..=last]).any(|(n, o)| n != o);
         self.set_pos(to.0, to.1);
         // Neovim counts it as a change even when the lines stay as they are.

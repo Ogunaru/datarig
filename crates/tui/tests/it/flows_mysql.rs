@@ -885,7 +885,7 @@ fn an_old_result_keeps_the_rules_of_the_server_that_read_it() {
     h.type_text("local-pg");
     h.key(KeyCode::Enter);
     assert_eq!(h.app.tab().id, tab);
-    assert_eq!(h.app.tab_language(tab).dialect(), Dialect::Postgres);
+    assert_eq!(h.app.tab_language(tab).sql_dialect(), Some(Dialect::Postgres));
     h.app.focus = datarig_tui::app::Focus::Results;
     let copies = clip.texts.lock().unwrap().len();
     for copy in ["copy insert", "copy update", "copy insert shop.Items"] {

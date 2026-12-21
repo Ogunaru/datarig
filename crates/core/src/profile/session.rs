@@ -608,7 +608,8 @@ fn statement(
 /// The statements of `text` as one field holds them: split where `dbms` ends a statement, each
 /// trimmed, the empty ones left out.
 pub fn split_statements(dbms: Dbms, text: &str) -> Vec<String> {
-    crate::sql::split::split_in(text, dbms.language().dialect())
+    let Some(dialect) = dbms.language().sql_dialect() else { return Vec::new() };
+    crate::sql::split::split_in(text, dialect)
         .iter()
         .map(|s| s.body(text).trim().to_string())
         .filter(|s| !s.is_empty())
@@ -623,9 +624,10 @@ pub fn split_statements(dbms: Dbms, text: &str) -> Vec<String> {
 /// after it.
 pub fn join_statements(dbms: Dbms, sql: &[String]) -> String {
     use crate::sql::lexer::{Tok, lex_in};
+    let Some(dialect) = dbms.language().sql_dialect() else { return sql.join("\n") };
     let one = |s: &String| {
         let mut out = String::new();
-        for t in lex_in(s, dbms.language().dialect()) {
+        for t in lex_in(s, dialect) {
             match t.kind {
                 Tok::LineComment if kept_line_comment(t.text(s)) => {
                     out.push_str(t.text(s).trim_end_matches(['\n', '\r']));

@@ -172,7 +172,8 @@ impl App {
             && *q == current
         {
             let d = self.tab_dialect(id);
-            if let Some(t) = self.tabs.get_mut(id)
+            if let Some(d) = d
+                && let Some(t) = self.tabs.get_mut(id)
                 && !t.exec.running.is_some_and(|r| r.fetch)
                 && let Some(tq) = t.doc.table_query.as_mut()
             {
@@ -196,7 +197,7 @@ impl App {
                 DbEvent::Failed { .. } => t.exec.run.current().unwrap_or(statements.len()).min(statements.len()),
                 _ => statements.len(),
             };
-            let d = t.exec.prepared.language().dialect();
+            let d = t.exec.prepared.language().sql_dialect();
             let mut classifier = t.exec.prepared.clone();
             // A write's triggers run code too; only a call of code (a function of the user's)
             // counts here, not every write.
@@ -204,7 +205,9 @@ impl App {
                 let r = classifier.classify(sql);
                 r.runs_code && !r.writes
             };
-            let set = statements[..ok].iter().any(|s| may_set_lock_wait(&s.sql, d) || runs_code(&s.sql))
+            let set = statements[..ok]
+                .iter()
+                .any(|s| d.is_some_and(|d| may_set_lock_wait(&s.sql, d)) || runs_code(&s.sql))
                 || statements.get(ok).is_some_and(|s| runs_code(&s.sql));
             if set {
                 t.exec.lock_wait = None;
@@ -272,7 +275,8 @@ impl App {
         let outside = match &ev {
             DbEvent::Failed { id: q, error: DbError::NeedsNoTransaction(_), .. } => self.tabs.get(id).and_then(|t| {
                 let calls = |sql: &str| {
-                    let first = datarig_core::sql::lexer::lex_in(sql, t.exec.prepared.language().dialect())
+                    let Some(dialect) = t.exec.prepared.language().sql_dialect() else { return false };
+                    let first = datarig_core::sql::lexer::lex_in(sql, dialect)
                         .into_iter()
                         .find(|w| w.is_word())
                         .map(|w| w.text(sql).to_ascii_uppercase());
@@ -330,12 +334,13 @@ impl App {
         let explain = self.tab_explain(id);
         // The allowlist's question about a result's statement, for the settings its text was
         // written in (`ResultSet::first_styled`).
-        let risk = self.tab_dialect(id).engine().spec().risk;
+        let lang = self.tab_prepared_language(id);
+        let risk = lang.engine().spec().risk;
         // What a result read now is judged by for SQL: the tab's dialect, and whether the server
         // its session said it is reads a time zone offset.
-        let read_as = self.tab_dialect(id);
+        let read_as = lang.sql_dialect();
         let offsets = match self.tabs.get(id).and_then(|t| t.exec.current_facts()) {
-            Some(f) => read_as.engine().spec().values.zoned_literal(f),
+            Some(f) => lang.engine().spec().values.zoned_literal(f),
             None => datarig_core::engine::Fact::Unknown(datarig_core::engine::Why::NotChecked),
         };
         let mut ask_style: Option<(u64, String)> = None;
@@ -427,7 +432,7 @@ impl App {
                     t.exec.run.notes.push(Notice::new(Label::TxRunRolledBack, Level::Info));
                     // A procedure that failed in the open transaction may be one that commits by
                     // itself (it cannot run in one): how to run it.
-                    let dialect = t.exec.prepared.language().dialect();
+                    let dialect = t.exec.prepared.language().sql_dialect();
                     let call = t
                         .exec
                         .run
@@ -439,6 +444,7 @@ impl App {
                         })
                         .and_then(|i| t.exec.run.statements.get(i))
                         .is_some_and(|s| {
+                            let Some(dialect) = dialect else { return false };
                             let first = datarig_core::sql::lexer::lex_in(&s.sql, dialect)
                                 .into_iter()
                                 .find(|w| w.is_word())
@@ -848,7 +854,10 @@ impl App {
                         let mut rs = ResultSet::new(cols, store, more, &null);
                         rs.classes = classes.as_ref().map(datarig_core::results::Classes::new);
                         rs.read_in = read_in(&mut t.exec);
-                        (rs.read_as, rs.offsets) = (read_as, offsets.clone());
+                        rs.offsets = offsets.clone();
+                        if let Some(d) = read_as {
+                            rs.read_as = d;
+                        }
                         let sql = t.exec.run.statements.get(index).map_or("", |s| s.sql.as_str());
                         ask_style = rs.first_styled(t.exec.text.as_ref(), sql, risk, &mut self.query_seq);
                         rs.edit.bind(bound);
@@ -1049,7 +1058,10 @@ impl App {
                 rs.classes = classes.as_ref().map(datarig_core::results::Classes::new);
                 // Bound to the session's values now: a later `SET time_zone` is not this result's.
                 rs.read_in = read_in(&mut t.exec);
-                (rs.read_as, rs.offsets) = (read_as, offsets.clone());
+                rs.offsets = offsets.clone();
+                if let Some(d) = read_as {
+                    rs.read_as = d;
+                }
                 let sql = t.exec.run.statements.last().map_or("", |s| s.sql.as_str());
                 ask_style = rs.first_styled(t.exec.text.as_ref(), sql, risk, &mut self.query_seq);
                 rs.edit.bind(bound);

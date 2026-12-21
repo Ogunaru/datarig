@@ -14,7 +14,7 @@ include!("../../src/sql/risk/mysql/corpus.rs");
 /// One line per verdict: the engine, how it judges, the statement, the risk, the read-only
 /// verdict and whether it may run again.
 fn line(out: &mut String, d: Dialect, judged: Judged, sql: &str) {
-    let mut c = d.engine().spec().risk.new_classifier(d, judged);
+    let mut c = d.engine().spec().risk.new_classifier(datarig_core::sql::dialect::Language::Sql(d), judged);
     let risk = c.classify(sql);
     let again = c.repeatable(sql);
     out.push_str(&format!(
@@ -150,7 +150,8 @@ fn risk_rules_on_every_engine() {
     for (sql, _) in CORPUS {
         for d in family {
             for judged in [Judged::Own, Judged::WithSibling] {
-                let risk = d.engine().spec().risk.new_classifier(d, judged).classify(sql);
+                let risk =
+                    d.engine().spec().risk.new_classifier(datarig_core::sql::dialect::Language::Sql(d), judged).classify(sql);
                 assert!(risk.unchecked_calls.is_empty(), "{d:?} {judged:?} {sql}: {:?}", risk.unchecked_calls);
                 let kept = |w: &String| risk.stored_calls.iter().any(|c| &c.written == w);
                 assert!(risk.unchecked_call.as_ref().is_none_or(kept), "{d:?} {judged:?} {sql}: {risk:?}");

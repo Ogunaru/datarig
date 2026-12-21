@@ -46,7 +46,7 @@ fn the_where_completion_entry_never_panics() {
                 t.exec.language = Some(Language::Sql(d));
             }
             app.sync_tab_language(tab);
-            assert_eq!(app.tab_dialect(tab), d, "{driver}");
+            assert_eq!(app.tab_dialect(tab), Some(d), "{driver}");
             // The entry completes there: a keyword of a condition.
             let and = app.filter_completion(tab, table_query::Field::Where, "id = 1 AN", 9, false).completion;
             let labels: Vec<String> = and.into_iter().flat_map(|c| c.items).map(|i| i.label).collect();

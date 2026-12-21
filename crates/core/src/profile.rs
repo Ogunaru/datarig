@@ -8,6 +8,7 @@ pub mod color;
 pub mod dsn;
 pub mod file;
 pub mod folder;
+pub mod mongo_uri;
 pub mod name;
 pub mod session;
 pub mod ssh;
@@ -524,7 +525,10 @@ impl ConnectionConfig {
             Some(text) if dsn::is_url(text) => match dsn::parse(text) {
                 Ok(d) if d.host.is_empty() => vec!["localhost".to_string()],
                 Ok(d) => vec![d.host],
-                Err(_) => return true,
+                Err(_) => match mongo_uri::parse(text) {
+                    Ok(m) => return m.srv || m.hosts.iter().any(|h| !is_local(h.host.trim())),
+                    Err(_) => return true,
+                },
             },
             Some(text) => match dsn::conninfo(text) {
                 Some(pairs) => pairs

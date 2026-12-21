@@ -621,7 +621,7 @@ impl App {
             // they are judged by its rules and what its server reads.
             let d = self.tab_dialect(t.id);
             let as_sql = matches!(req.format, CopyFormat::SqlIn | CopyFormat::SqlInsert | CopyFormat::SqlUpdate);
-            if as_sql && rs.read_as.engine() != d.engine() {
+            if as_sql && d.is_none_or(|d| rs.read_as.engine() != d.engine()) {
                 let refused = export::Refused { column: String::new(), why: export::NotWhole::ReadElsewhere };
                 return self.flash(self.not_whole(&refused));
             }
@@ -685,7 +685,7 @@ impl App {
             // A result whose values' storage classes the driver said (SQLite): each value written
             // as the literal of its own class, whatever form it is shown in.
             let class_of = |r: usize, j: usize, v: &str| rs.class(r, b.cols[j], v);
-            let literals = rs.classes.is_some().then(|| Literals {
+            let literals = d.filter(|_| rs.classes.is_some()).map(|d| Literals {
                 d,
                 kinds: columns.iter().map(|c| c.kind).collect(),
                 class: &class_of,
@@ -752,6 +752,10 @@ impl App {
                     .map(|()| cell)
                 }
                 (None, CopyFormat::SqlIn) => {
+                    let Some(d) = d else {
+                        let refused = export::Refused { column: String::new(), why: export::NotWhole::ReadElsewhere };
+                        return self.flash(self.not_whole(&refused));
+                    };
                     // One column's values, each once: collected first (they are deduplicated).
                     if columns.len() != 1 {
                         return self.flash(Notice::new(Label::CopyInSeveralColumns, Level::Warning));
@@ -788,6 +792,10 @@ impl App {
                     }
                 }
                 (None, CopyFormat::SqlUpdate) => {
+                    let Some(d) = d else {
+                        let refused = export::Refused { column: String::new(), why: export::NotWhole::ReadElsewhere };
+                        return self.flash(self.not_whole(&refused));
+                    };
                     let origins: Vec<_> = b.cols.iter().map(|&c| rs.columns[c].meta.origin.clone()).collect();
                     let names: Vec<&str> = columns.iter().map(|c| c.name).collect();
                     let keys = self.tab_keys(t).catalog();
@@ -826,6 +834,10 @@ impl App {
                     .map(|()| w.finish())
                 }
                 (None, _) => {
+                    let Some(d) = d else {
+                        let refused = export::Refused { column: String::new(), why: export::NotWhole::ReadElsewhere };
+                        return self.flash(self.not_whole(&refused));
+                    };
                     let origins: Vec<_> = b.cols.iter().map(|&c| rs.columns[c].meta.origin.clone()).collect();
                     let names: Vec<&str> = columns.iter().map(|c| c.name).collect();
                     let keys = self.tab_keys(t).catalog();
@@ -961,7 +973,7 @@ impl App {
     fn insert_source_of(&self, b: &Block) -> Result<(), NotInsertable> {
         let t = self.tab();
         let Results::Rows(rs) = &t.results else { return Ok(()) };
-        let d = self.tab_dialect(t.id);
+        let Some(d) = self.tab_dialect(t.id) else { return Err(NotInsertable::NotSelect) };
         let origins: Vec<_> = b.cols.iter().map(|&c| rs.columns[c].meta.origin.clone()).collect();
         let names: Vec<&str> = b.cols.iter().map(|&c| rs.columns[c].meta.name.as_str()).collect();
         insert_source(d, self.tab_keys(t).catalog(), &origins, &names, t.shown_sql()).map(drop)
@@ -980,7 +992,7 @@ impl App {
             return Err(Some(Msg::CopyRegisterTooMany { key: key(), max: fmt_count(MAX_PASTE_ROWS as u64) }));
         }
         let t = self.tab();
-        let d = self.tab_dialect(t.id);
+        let Some(d) = self.tab_dialect(t.id) else { return Err(None) };
         let zone = self.tab_keys(t).catalog().and_then(|k| k.server_zone());
         let cells: Vec<Result<export::SqlCells, export::Refused>> = b
             .cols
@@ -1394,7 +1406,7 @@ impl App {
         }
         // Where a result names its tables by name (MySQL), they are looked up in the keys read at
         // connect, so a missing table is one created later or one the user may not see: said so.
-        match self.tab_dialect(self.tab().id).engine().spec().catalogue.result_tables() {
+        match self.tab_prepared_language(self.tab().id).engine().spec().catalogue.result_tables() {
             ResultTables::ByName => match why {
                 NoCatalog => return self.i18n.label(Label::CopyInsertWhyKeysLoading).to_string(),
                 UnknownTable => return self.i18n.label(Label::CopyInsertWhyNotInKeys).to_string(),

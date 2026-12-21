@@ -223,7 +223,7 @@ struct InvalidKey {
     dated: Vec<datarig_core::driver::Dated>,
     lang: Lang,
     null: datarig_core::config::PasteNull,
-    dialect: Dialect,
+    dialect: Option<Dialect>,
     zone: Option<String>,
     read_in: datarig_core::driver::ReadIn,
 }
@@ -966,7 +966,7 @@ impl App {
     fn copy_zone_refused(&self, copy: &GridCopy, plan: &PastePlan) -> Option<String> {
         let t = self.tab();
         let rs = rows_of(t)?;
-        let values = self.tab_dialect(t.id).engine().spec().values;
+        let values = self.tab_prepared_language(t.id).engine().spec().values;
         let zone = self.tab_keys(t).catalog().and_then(|k| k.server_zone());
         plan.map.iter().find_map(|&(j, c)| {
             let from = copy.offsets.get(j)?.as_ref()?;
@@ -1005,7 +1005,7 @@ impl App {
     fn copy_class_refused(&self, copy: &GridCopy, plan: &PastePlan) -> Option<String> {
         let t = self.tab();
         let rs = rows_of(t)?;
-        let values = self.tab_dialect(t.id).engine().spec().values;
+        let values = self.tab_prepared_language(t.id).engine().spec().values;
         plan.map.iter().find_map(|&(j, c)| {
             let kind = export::Kind::from(rs.columns.get(c)?.meta.kind);
             let other = copy.classes.iter().filter(|(_, col, _)| *col == j).any(|&(r, _, class)| {
@@ -1243,11 +1243,12 @@ impl App {
             if let Some(k) = got.iter().position(|r| r.len() < ncols) {
                 return Err((text(Msg::EditWhyNotRead { row: (read_range.start + k + 1).to_string() }), None));
             }
-            let d = self.tab_dialect(t.id);
-            let zone = self.tab_keys(t).catalog().and_then(|k| k.server_zone());
-            if let Some((r, why)) = not_whole(d, rs, target, &got, read_range.start, zone) {
-                let reason = self.not_whole_reason(&why.why);
-                return Err((text(Msg::EditWhyNotWhole { row: (r + 1).to_string(), reason }), None));
+            if let Some(d) = self.tab_dialect(t.id) {
+                let zone = self.tab_keys(t).catalog().and_then(|k| k.server_zone());
+                if let Some((r, why)) = not_whole(d, rs, target, &got, read_range.start, zone) {
+                    let reason = self.not_whole_reason(&why.why);
+                    return Err((text(Msg::EditWhyNotWhole { row: (r + 1).to_string(), reason }), None));
+                }
             }
             read = got;
         }
@@ -1483,7 +1484,7 @@ impl App {
     /// empty one: said to be pasted as the NULL token for NULL).
     fn find_invalid(&self, t: &Tab, rs: &ResultSet, target: &EditTarget, revision: u64) -> Invalids {
         use export::NotWhole as N;
-        let d = self.tab_dialect(t.id);
+        let Some(d) = self.tab_dialect(t.id) else { return Invalids { revision, ..Invalids::default() } };
         let zone = self.tab_keys(t).catalog().and_then(|k| k.server_zone());
         let null = self.prefs.paste_null.token();
         let typed = |r: &export::Refused| {

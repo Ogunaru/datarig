@@ -956,7 +956,7 @@ impl App {
             None => true,
         };
         // With its invisible columns chosen, the table's own read names them after `*`.
-        let d = self.tab_dialect(id);
+        let d = self.tab_dialect(id)?;
         let own_sql = match shown.map(|q| q.with_invisible.as_slice()).filter(|n| !n.is_empty()) {
             Some(names) => datarig_core::query::select_from(d, &table.schema, &table.name, names),
             None => table.query(d),
@@ -970,7 +970,7 @@ impl App {
     /// `s`: `None` when it has no key that fits, or the result is not the table's columns.
     pub(super) fn export_keyset(&self, id: TabId, schema: &str, table: &str, s: &TableStructure) -> Option<Keyset> {
         let t = self.tabs.get(id)?;
-        let d = self.tab_dialect(id);
+        let d = self.tab_dialect(id)?;
         let Fact::Known(rules) = d.engine().spec().export else { return None };
         let text_ok = rules.text_read_whole(t.exec.values.as_ref());
         let Results::Rows(rs) = &t.results else { return None };
@@ -1653,7 +1653,7 @@ impl App {
                 }
                 _ => {
                     let lost = self.tabs.get(id).is_some_and(|t| t.exec.state == SessionState::Lost);
-                    let drops = match self.tab_dialect(id).engine().spec().export {
+                    let drops = match self.tab_prepared_language(id).engine().spec().export {
                         Fact::Known(rules) => rules.drops_slow_readers(),
                         Fact::No(_) | Fact::Unknown(_) => false,
                     };
@@ -1968,7 +1968,10 @@ impl App {
         if req.format == ExportFormat::Xlsx && cols.len() > xlsx::MAX_COLUMNS {
             return Err(Notice::new(Msg::ExportTooWide { count: cols.len() as u64 }, Level::Warning));
         }
-        let d = self.tab_dialect(t.id);
+        let Some(d) = self.tab_dialect(t.id) else {
+            let reason = self.i18n.label(Label::ExportWhyReadElsewhere).to_string();
+            return Err(Notice::new(Msg::ExportSqlRefused { reason }, Level::Warning));
+        };
         let as_sql = matches!(req.format, ExportFormat::SqlInsert | ExportFormat::SqlUpdate);
         if as_sql && !db && rs.read_as.engine() != d.engine() {
             let reason = self.i18n.label(Label::ExportWhyReadElsewhere).to_string();

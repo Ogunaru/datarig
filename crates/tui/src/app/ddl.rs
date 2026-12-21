@@ -48,7 +48,7 @@ impl App {
     /// How the DDL of profile `id`'s objects is shown and opened in a console: the rules of the
     /// engine whose language its sessions speak.
     fn ddl_rules(&self, id: ProfileId) -> &'static Fact<&'static dyn DdlRules> {
-        &self.profile_language(Some(id)).dialect().engine().spec().ddl
+        &self.profile_language(Some(id)).engine().spec().ddl
     }
 
     /// What the DDL of an index of profile `id` is ([`DdlRules::index_ddl`]); its own where

@@ -8,8 +8,9 @@ fn defaults_are_postgres() {
 
 #[test]
 fn language_names_its_dialect() {
-    assert_eq!(Language::Sql(Dialect::Postgres).dialect(), Dialect::Postgres);
-    assert_eq!(Language::default().dialect(), Dialect::default());
+    assert_eq!(Language::Sql(Dialect::Postgres).sql_dialect(), Some(Dialect::Postgres));
+    assert_eq!(Language::default().sql_dialect(), Some(Dialect::default()));
+    assert_eq!(Language::Sql(Dialect::Postgres).engine(), EngineId::Postgres);
 }
 
 #[test]
@@ -322,7 +323,7 @@ fn every_method_answers_mariadb_as_the_mysql_dialect() {
         for s in schemas {
             assert_eq!(ma.default_path(s), my.default_path(s), "{s:?} in {mode:?}");
         }
-        assert_eq!(Language::Sql(ma).dialect(), ma, "{at}");
+        assert_eq!(Language::Sql(ma).sql_dialect(), Some(ma), "{at}");
     }
     assert_eq!(Dialect::Postgres.with_mode(MySqlMode::default()), Dialect::Postgres);
 }

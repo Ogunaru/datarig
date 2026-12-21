@@ -13,7 +13,7 @@ use crate::monitor::{Flavour, MonitorFormat, SessionRow};
 use crate::profile::dsn::Scheme;
 use crate::profile::session::Wait;
 use crate::query::{CaseMode, ColumnFacts, ColumnKind, Compares, NoEquality, Nulls, RenderError, Target};
-use crate::sql::dialect::{Dialect, DollarQuotes, Language};
+use crate::sql::dialect::{DollarQuotes, Language};
 use crate::sql::risk::Classifier;
 use crate::sql::risk::mysql::Judged;
 use std::ops::Range;
@@ -103,9 +103,9 @@ pub trait TextRules: Sync {
 
 /// How an engine's statements are judged.
 pub trait RiskRules: Sync {
-    /// A fresh classifier of text in dialect `d`, its calls judged on the engines `j` says, for
+    /// A fresh classifier of text in language `lang`, its calls judged on the engines `j` says, for
     /// a session that prepared nothing.
-    fn new_classifier(&self, d: Dialect, j: Judged) -> Classifier;
+    fn new_classifier(&self, lang: Language, j: Judged) -> Classifier;
 
     /// Whether the environment's list of functions a read-only profile may call
     /// (`read_only_functions`) applies to the engine's sessions.
@@ -320,11 +320,11 @@ pub trait EditRules: Sync {
         format: EditFormat,
     ) -> Support;
 
-    /// Whether `sql`, read in dialect `d`, is exactly a setting an Apply's refusal says to run
+    /// Whether `sql`, read in language `lang`, is exactly a setting an Apply's refusal says to run
     /// in the tab (SQL Server's `SET ANSI_WARNINGS ON`, MySQL's `SET SESSION sql_notes = 1`): it
     /// changes no data and returns no rows, so it runs while changes are pending without
     /// dropping them. Only the forms the refusal names, token by token.
-    fn keeps_pending(&self, d: Dialect, sql: &str) -> bool;
+    fn keeps_pending(&self, lang: Language, sql: &str) -> bool;
 }
 
 /// Which plan format an engine's servers give.
@@ -709,8 +709,8 @@ pub trait SortRules: Sync {
     fn cap(&self, sql: &str, limit: Option<u64>, offset: Option<u64>) -> String;
 
     /// Column `name` as the table's filter, value filter, order and their completions write it
-    /// in dialect `d`: read back by the server as that column, never as anything else.
-    fn name(&self, d: Dialect, name: &str) -> String;
+    /// in language `lang`: read back by the server as that column, never as anything else.
+    fn name(&self, lang: Language, name: &str) -> String;
 
     /// Whether the server may read `name`, written bare (without parentheses), as a call
     /// rather than as a column of that name. Compared without case.

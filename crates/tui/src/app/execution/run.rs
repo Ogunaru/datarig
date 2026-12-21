@@ -23,7 +23,7 @@ impl App {
         let Some(t) = self.tabs.get(id) else { return };
         let Some(s) = t.exec.session.as_ref() else { return };
         if cmd.carries_user_text() {
-            let (judged, dialect) = (t.exec.prepared.judged(), Some(t.exec.prepared.language().dialect()));
+            let (judged, dialect) = (t.exec.prepared.judged(), t.exec.prepared.language().sql_dialect());
             s.send(DbCommand::Judged { judged, dialect, command: Box::new(cmd) });
         } else {
             s.send(cmd);
@@ -60,12 +60,12 @@ impl App {
     /// connection asks for one first (quick connect), or says how to add one while there is no
     /// profile; a tab whose profile is not connected connects it and runs once it is.
     pub(in crate::app) fn run_in(&mut self, id: TabId, statements: Vec<String>) {
-        let read_in = self.tab_dialect(id);
+        let read_in = self.tab_prepared_language(id);
         self.run_read_in(id, statements, read_in);
     }
 
-    /// [`App::run_in`] for `statements` read in dialect `read_in`.
-    pub(in crate::app) fn run_read_in(&mut self, id: TabId, statements: Vec<String>, read_in: Dialect) {
+    /// [`App::run_in`] for `statements` read in language `read_in`.
+    pub(in crate::app) fn run_read_in(&mut self, id: TabId, statements: Vec<String>, read_in: Language) {
         if self.tab_busy(id) {
             self.flash_busy();
             return;
@@ -135,20 +135,20 @@ impl App {
     /// Run `statements` in tab `id` once the checks passed or the user confirmed them: on its
     /// session, or queued until its profile connects. Right before they are sent they are
     /// judged again from scratch, under the rules the tab has then ([`App::run_approved_as`]).
-    pub(in crate::app) fn run_approved(&mut self, id: TabId, statements: Vec<String>, read_in: Dialect) {
+    pub(in crate::app) fn run_approved(&mut self, id: TabId, statements: Vec<String>, read_in: Language) {
         self.run_approved_as(id, statements, false, Vec::new(), read_in)
     }
 
-    /// Whether statements read in dialect `read_in` are for another kind of database than tab
+    /// Whether statements read in language `read_in` are for another kind of database than tab
     /// `id`'s now: they are not sent, and the tab says to run them again (they are split again
     /// when the database kind changes).
-    pub(in crate::app) fn read_elsewhere(&mut self, id: TabId, read_in: Dialect) -> bool {
-        let now = self.tab_dialect(id);
+    pub(in crate::app) fn read_elsewhere(&mut self, id: TabId, read_in: Language) -> bool {
+        let now = self.tab_prepared_language(id);
         self.read_for_other(id, read_in, now)
     }
 
-    /// [`App::read_elsewhere`] against dialect `now` (the tab's, or its session's).
-    fn read_for_other(&mut self, id: TabId, read_in: Dialect, now: Dialect) -> bool {
+    /// [`App::read_elsewhere`] against language `now` (the tab's, or its session's).
+    fn read_for_other(&mut self, id: TabId, read_in: Language, now: Language) -> bool {
         if same_kind(read_in, now) {
             return false;
         }
@@ -175,7 +175,7 @@ impl App {
         statements: Vec<String>,
         as_is: bool,
         confirmed: Vec<crate::app::safety::Dangerous>,
-        read_in: Dialect,
+        read_in: Language,
     ) {
         if self.tab_busy(id) {
             self.flash_busy();
@@ -231,8 +231,7 @@ impl App {
         }
         // And against the session it goes to (one just opened too).
         let profile = self.tabs.get(id).and_then(|t| t.profile);
-        let session =
-            self.tabs.get(id).and_then(|t| t.exec.session.as_ref()).map(|_| self.profile_language(profile).dialect());
+        let session = self.tabs.get(id).and_then(|t| t.exec.session.as_ref()).map(|_| self.profile_language(profile));
         if let Some(now) = session
             && self.read_for_other(id, read_in, now)
         {
@@ -324,7 +323,7 @@ impl App {
             }
             t.exec.run_id = qid;
             t.exec.outside_offer = None;
-            t.exec.ddl = statements.iter().any(|s| changes_schema_in(s, lang.dialect()));
+            t.exec.ddl = lang.sql_dialect().is_some_and(|d| statements.iter().any(|s| changes_schema_in(s, d)));
             t.exec.explain_rolled_back = statements.iter().any(|s| classifier.clone().classify(s).rollback_matters());
             // What the run prepares and deallocates counts once the server says each statement
             // succeeded (`TabSession::succeeded`), never when it is sent.
@@ -352,8 +351,8 @@ impl App {
         let mut paging = self.tabs.get(id).map(|t| self.paging_mode(t)).unwrap_or_default();
         // A plan that comes as rows (SQLite's steps) is read whole: a page of it is no plan, and
         // its statement is not asked again for the next page.
-        let dialect = self.tab_dialect(id);
-        if self.tab_explain(id).is_some_and(|f| f.plan_in_rows())
+        if let Some(dialect) = self.tab_dialect(id)
+            && self.tab_explain(id).is_some_and(|f| f.plan_in_rows())
             && statements.iter().any(|s| datarig_core::sql::plan::is_explain_in(s, dialect))
         {
             paging = datarig_core::driver::PagingMode::Hold;
@@ -406,8 +405,8 @@ impl App {
     }
 }
 
-/// Whether dialects `a` and `b` are of the same kind of database (a MySQL sql mode may differ,
+/// Whether languages `a` and `b` are of the same kind of database (a MySQL sql mode may differ,
 /// and MySQL and MariaDB are one kind): as their engines' specs say.
-fn same_kind(a: Dialect, b: Dialect) -> bool {
+fn same_kind(a: Language, b: Language) -> bool {
     a.engine().spec().preset_key == b.engine().spec().preset_key
 }

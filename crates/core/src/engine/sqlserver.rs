@@ -115,7 +115,8 @@ impl EditRules for MssqlEdits {
     }
 
     /// `SET ANSI_WARNINGS ON`, alone.
-    fn keeps_pending(&self, d: Dialect, sql: &str) -> bool {
+    fn keeps_pending(&self, lang: Language, sql: &str) -> bool {
+        let Some(d) = lang.sql_dialect() else { return false };
         crate::sql::lexer::is_statement(sql, d, &["SET", "ANSI_WARNINGS", "ON"])
     }
 }
@@ -141,7 +142,8 @@ impl TextRules for MssqlText {
 struct MssqlRisk;
 
 impl RiskRules for MssqlRisk {
-    fn new_classifier(&self, d: Dialect, j: Judged) -> Classifier {
+    fn new_classifier(&self, lang: Language, j: Judged) -> Classifier {
+        let d = lang.sql_dialect().expect("SQL engine");
         match j {
             // SQL Server has no sibling engine: its text is judged on its own rules.
             Judged::Own | Judged::WithSibling => Classifier::new(Language::Sql(d)),
@@ -684,8 +686,8 @@ impl SortRules for MssqlSort {
     }
 
     /// Always in brackets: a bare name may be a keyword.
-    fn name(&self, d: Dialect, name: &str) -> String {
-        d.force_quote_ident(name)
+    fn name(&self, lang: Language, name: &str) -> String {
+        lang.sql_dialect().expect("SQL engine").force_quote_ident(name)
     }
 
     /// The names of [`BARE_CALLS`].
@@ -830,7 +832,7 @@ impl FilterSql for MssqlFilter {
     fn like(&self, t: &Target, c: &Like<'_>) -> Result<String, RenderError> {
         let p = self.text_literal(t, &bracket_escaped(c.pattern, c.escape));
         let e = ident::mssql::quote_literal(&c.escape.to_string());
-        let col = MssqlSort.name(t.dialect, c.col);
+        let col = MssqlSort.name(Language::Sql(t.dialect), c.col);
         let not = if c.negated { "NOT " } else { "" };
         Ok(match c.case {
             CaseMode::Server => format!("{col} {not}LIKE {p} ESCAPE {e}"),

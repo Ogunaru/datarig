@@ -171,7 +171,7 @@ pub fn order_text(keys: &[OrderKey], d: Dialect) -> String {
             Dir::Asc => "ASC",
             Dir::Desc => "DESC",
         };
-        let mut part = format!("{} {dir}", d.engine().spec().sort.name(d, &k.col));
+        let mut part = format!("{} {dir}", d.engine().spec().sort.name(crate::sql::dialect::Language::Sql(d), &k.col));
         match k.nulls {
             Some(Nulls::First) => part.push_str(" NULLS FIRST"),
             Some(Nulls::Last) => part.push_str(" NULLS LAST"),

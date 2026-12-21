@@ -912,8 +912,8 @@ impl SortRules for FamilySort {
 
     /// Always quoted: a bare name may be a function the server calls without parentheses
     /// (`current_role`) or a reserved word (`offset`).
-    fn name(&self, d: Dialect, name: &str) -> String {
-        d.force_quote_ident(name)
+    fn name(&self, lang: Language, name: &str) -> String {
+        lang.sql_dialect().expect("SQL engine").force_quote_ident(name)
     }
 
     /// The names of [`BARE_CALLS`]: both engines' on every session, whichever engine it is.
@@ -1006,7 +1006,7 @@ impl FilterSql for FamilyFilter {
         let d = t.dialect;
         let p = self.text_literal(t, c.pattern);
         let e = d.quote_literal(&c.escape.to_string());
-        let col = FamilySort.name(d, c.col);
+        let col = FamilySort.name(Language::Sql(d), c.col);
         let not = if c.negated { "NOT " } else { "" };
         Ok(match c.case {
             CaseMode::Server => format!("{col} {not}LIKE {p} ESCAPE {e}"),

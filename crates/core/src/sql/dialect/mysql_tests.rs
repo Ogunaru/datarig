@@ -139,7 +139,7 @@ fn mysql_tools() {
     for w in ["ILIKE", "RETURNING", "status", "date", "text", "DELIMITER"] {
         assert!(!MY.is_keyword(w), "{w}");
     }
-    assert_eq!(Language::Sql(MY).dialect(), MY);
+    assert_eq!(Language::Sql(MY).sql_dialect(), Some(MY));
 }
 
 /// 1. `"x"` is a string in MySQL: never written for a name, and read as a string. Completion

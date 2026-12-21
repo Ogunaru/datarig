@@ -1237,7 +1237,8 @@ impl Tab {
 
     /// The first `n` words of `sql`, in capitals.
     fn first_words(&self, sql: &str, n: usize) -> Vec<String> {
-        datarig_core::sql::lexer::lex_in(sql, self.exec.prepared.language().dialect())
+        let Some(dialect) = self.exec.prepared.language().sql_dialect() else { return Vec::new() };
+        datarig_core::sql::lexer::lex_in(sql, dialect)
             .into_iter()
             .filter(|t| t.is_word())
             .take(n)

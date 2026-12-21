@@ -374,7 +374,7 @@ impl App {
     pub(super) fn count_limit(&self, id: TabId) -> (Option<std::time::Duration>, Option<bool>) {
         let Some(t) = self.tabs.get(id) else { return (None, None) };
         let limit = self.prefs.count_timeout;
-        match self.tab_dialect(id).engine().spec().tx.count_in_tx() {
+        match self.tab_prepared_language(id).engine().spec().tx.count_in_tx() {
             CountInTx::Limited => (limit, None),
             CountInTx::LeftOut if t.exec.tx_open => (None, limit.map(|_| t.exec.in_block)),
             CountInTx::LeftOut => (limit, None),

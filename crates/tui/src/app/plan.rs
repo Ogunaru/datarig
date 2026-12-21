@@ -444,7 +444,9 @@ impl App {
                 return self.flash(Notice::new(Msg::PlanOneStatement { count }, Level::Warning));
             }
         };
-        if plan::is_explain_in(&stmt, self.tab_dialect(self.tab().id)) {
+        if let Some(d) = self.tab_dialect(self.tab().id)
+            && plan::is_explain_in(&stmt, d)
+        {
             let key = self.key_for(Action::RunStatement, Ctx::VimNormal);
             return self.flash(Notice::new(Msg::PlanAlreadyExplain { key }, Level::Warning));
         }
@@ -474,7 +476,11 @@ impl App {
             return c;
         }
         let sql = t.shown_sql();
-        let dialect = self.tab_dialect(t.id);
+        let Some(dialect) = self.tab_dialect(t.id) else {
+            let c = TextPlan { key, explain: false, rewritable: false };
+            self.text_plan_cache.set(Some(c));
+            return c;
+        };
         // A later result set of a batch is no plan to ask again.
         let explain = t.exec.shown.is_some_and(|k| k.set == 0)
             && t.exec.plan.as_ref().is_none_or(|p| Some(super::tabs::ResultKey::first(p.index)) != t.exec.shown)
@@ -552,7 +558,9 @@ impl App {
         let text_plan = t.result_tabs().into_iter().any(|i| {
             !is_plan(i)
                 && i.set == 0
-                && log.statements.get(i.statement).is_some_and(|s| explains_statement(&s.sql, dialect, format))
+                && dialect.is_some_and(|d| {
+                    log.statements.get(i.statement).is_some_and(|s| explains_statement(&s.sql, d, format))
+                })
         });
         if text_plan && !self.results_shown() {
             let key = self.key_or_commands(Action::Panel(super::action::PanelAction::Toggle));
@@ -586,7 +594,8 @@ impl App {
             return self.flash_busy();
         }
         let Some(format) = self.tab_explain(id) else { return };
-        let json = match format.again(&sql, self.tab_dialect(id)) {
+        let Some(dialect) = self.tab_dialect(id) else { return };
+        let json = match format.again(&sql, dialect) {
             Ok(j) => j,
             Err(e) => return self.flash(not_json(e)),
         };

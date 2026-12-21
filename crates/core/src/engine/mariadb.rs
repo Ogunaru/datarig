@@ -59,8 +59,8 @@ pub static SPEC: EngineSpec = EngineSpec {
 struct MariadbRisk;
 
 impl RiskRules for MariadbRisk {
-    fn new_classifier(&self, d: Dialect, j: Judged) -> Classifier {
-        family_classifier(d, j)
+    fn new_classifier(&self, lang: Language, j: Judged) -> Classifier {
+        family_classifier(lang.sql_dialect().expect("SQL engine"), j)
     }
 
     fn read_only_calls(&self) -> Support {
@@ -124,7 +124,8 @@ impl EditRules for MariadbEdits {
     }
 
     /// As MySQL: `SET SESSION sql_notes = 1` and its other forms ([`family_keeps_pending`]).
-    fn keeps_pending(&self, d: Dialect, sql: &str) -> bool {
+    fn keeps_pending(&self, lang: Language, sql: &str) -> bool {
+        let Some(d) = lang.sql_dialect() else { return false };
         family_keeps_pending(d, sql)
     }
 }

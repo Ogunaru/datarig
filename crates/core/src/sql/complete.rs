@@ -445,7 +445,7 @@ impl Typed {
         if self.quoted {
             self.dialect.force_quote_ident(name)
         } else if self.always {
-            self.dialect.engine().spec().sort.name(self.dialect, name)
+            self.dialect.engine().spec().sort.name(crate::sql::dialect::Language::Sql(self.dialect), name)
         } else {
             self.dialect.quote_ident(name)
         }

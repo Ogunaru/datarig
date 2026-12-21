@@ -550,7 +550,7 @@ pub struct App {
     /// A large copy waiting for its confirmation.
     pending_copy: Option<(copy::Intent, copy::CopyRequest)>,
     /// A run that waits for the answer whether to drop the pending changes of its tab.
-    pending_leave: Option<(TabId, Vec<String>, Dialect)>,
+    pending_leave: Option<(TabId, Vec<String>, Language)>,
     /// "Fetch every row, then copy" waiting for its confirmation: the format.
     pending_fetch_copy: Option<(copy::Intent, copy::CopyFormat)>,
     /// An `EXPLAIN ANALYZE` to run again in the plan format once confirmed, with the result it was
@@ -1046,7 +1046,7 @@ impl App {
             return Rules::Unbound;
         };
         let expected = profile.expected();
-        let same = |l: &Language| expected.admits(l.dialect().engine());
+        let same = |l: &Language| expected.admits(l.engine());
         let conn = self.conns.get(id);
         let profile_last = conn.and_then(|c| c.language);
         let last = t.and_then(|t| t.exec.language).filter(same).or(profile_last.filter(same));
@@ -1066,10 +1066,17 @@ impl App {
         self.rules(tab).language()
     }
 
+    /// The language of tab `tab`'s classifier (what its statements are checked in),
+    /// [`App::tab_language`] for a tab that is not there.
+    pub(crate) fn tab_prepared_language(&self, tab: TabId) -> Language {
+        self.tabs.get(tab).map_or_else(|| self.tab_language(tab), |t| t.exec.prepared.language())
+    }
+
     /// The SQL dialect the app writes in for tab `tab`: its classifier's language (what its
-    /// statements are checked in), [`App::tab_language`] for a tab that is not there.
-    pub(crate) fn tab_dialect(&self, tab: TabId) -> Dialect {
-        self.tabs.get(tab).map_or_else(|| self.tab_language(tab), |t| t.exec.prepared.language()).dialect()
+    /// statements are checked in), [`App::tab_language`] for a tab that is not there; `None`
+    /// for non-SQL languages.
+    pub(crate) fn tab_dialect(&self, tab: TabId) -> Option<Dialect> {
+        self.tab_prepared_language(tab).sql_dialect()
     }
 
     /// Whether tab `tab`'s server gives a statement's plan ([`App::tab_explain`]), which the
@@ -1106,7 +1113,7 @@ impl App {
         // Only a driver with a format has servers that say theirs.
         let last = || profile.and_then(|p| self.conns.get(p)).and_then(|c| c.explain);
         let said = self.own_words(tab).map(|(explain, _)| explain).or_else(last);
-        let engine = || self.tab_language(tab).dialect().engine();
+        let engine = || self.tab_language(tab).engine();
         caps.explain.and(said.unwrap_or_else(|| datarig_core::engine::plan_before_facts(engine())))
     }
 
@@ -1315,7 +1322,7 @@ impl App {
         let own = (t.context.schema.is_none() && self.schema_only(t.profile))
             .then(|| t.profile.map(|p| self.own_database(p)).filter(|d| !d.is_empty()))
             .flatten();
-        self.tab_dialect(t.id).default_path(t.context.schema.as_deref().or(own.as_deref()))
+        self.tab_dialect(t.id).map_or_else(Vec::new, |d| d.default_path(t.context.schema.as_deref().or(own.as_deref())))
     }
 
     /// Tab `t`'s chosen schema is not on its session's path as the server says (it does not

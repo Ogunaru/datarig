@@ -654,16 +654,21 @@ impl App {
         }
     }
 
-    /// The dialect of the job's session.
-    fn tables_dialect(&self) -> Dialect {
+    /// The language of the job's session.
+    fn tables_language(&self) -> Language {
         let profile = self.exports.tables.as_ref().map(|j| j.profile);
         let language = self.exports.tables.as_ref().and_then(|j| j.language);
-        language.unwrap_or_else(|| self.profile_language(profile)).dialect()
+        language.unwrap_or_else(|| self.profile_language(profile))
+    }
+
+    /// The SQL dialect of the job's session, or `None` for non-SQL languages.
+    fn tables_dialect(&self) -> Option<Dialect> {
+        self.tables_language().sql_dialect()
     }
 
     /// The current table's own `SELECT *`.
     fn tables_select(&self) -> String {
-        let d = self.tables_dialect();
+        let Some(d) = self.tables_dialect() else { return String::new() };
         let Some(j) = self.exports.tables.as_ref() else { return String::new() };
         let Some(c) = j.current else { return String::new() };
         TableRef { schema: j.schema.clone(), name: j.tables[c].name.clone() }.query(d)
@@ -685,7 +690,7 @@ impl App {
                 if let Some(s) = j.session.take() {
                     s.close();
                 }
-                let drops = match self.tables_dialect().engine().spec().export {
+                let drops = match self.tables_language().engine().spec().export {
                     Fact::Known(rules) => rules.drops_slow_readers(),
                     Fact::No(_) | Fact::Unknown(_) => false,
                 };
@@ -705,7 +710,9 @@ impl App {
                 return self.tables_table_failed(Failure::Db(e), stop);
             }
         };
-        let d = self.tables_dialect();
+        let Some(d) = self.tables_dialect() else {
+            return self.tables_table_failed(Failure::Db(DbError::NotSupported), true);
+        };
         let Some(j) = self.exports.tables.as_ref() else { return };
         let Some(c) = j.current else { return };
         let metas = self.tables_marked(peeked.columns);
@@ -768,7 +775,7 @@ impl App {
     /// How the current table's columns `metas` (every one, in order) are written, or why not in
     /// words: as a table tab's export of every row writes its result's.
     fn tables_spec(&self, metas: &[ColumnMeta]) -> Result<Spec, String> {
-        let d = self.tables_dialect();
+        let Some(d) = self.tables_dialect() else { return Err(String::new()) };
         let Some(j) = self.exports.tables.as_ref() else { return Err(String::new()) };
         let keys = self.conns.keys_in(Some(j.profile), j.database.as_deref()).catalog();
         let sql = self.tables_select();

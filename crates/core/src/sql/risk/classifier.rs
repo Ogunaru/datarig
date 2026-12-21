@@ -94,7 +94,7 @@ impl Classifier {
     /// Whether its session refuses text the user wrote holding `/*M!`, as the engine's rules say
     /// ([`crate::engine::RiskRules::refuses_m_bang`]).
     pub fn refuses_m_bang(&self) -> bool {
-        self.language().dialect().engine().spec().risk.refuses_m_bang(self.judged())
+        self.language().engine().spec().risk.refuses_m_bang(self.judged())
     }
 
     /// The engine a read-only profile names when it refuses a call of `function` (as written)
@@ -102,7 +102,7 @@ impl Classifier {
     /// function, as the engine's rules say ([`crate::engine::RiskRules::stored_call_hint`]);
     /// `None` when it says nothing of it.
     pub fn stored_call_engine(&self, function: &str) -> Option<EngineId> {
-        let engine = self.language().dialect().engine();
+        let engine = self.language().engine();
         engine.spec().risk.stored_call_hint(self.judged(), function).then_some(engine)
     }
 

@@ -1,8 +1,9 @@
 #!/bin/sh
 # Certificates for the TLS tests, made fresh, never committed (throwaway keys):
 #   ca.crt                    the CA the servers' certificates are signed by
-#   server.crt, server.key    the servers' certificate: localhost, pg-tls.test, mysql-tls.test
-#                             (not 127.0.0.1: connecting by that address is a name mismatch)
+#   server.crt, server.key    the servers' certificate: localhost, pg-tls.test, mysql-tls.test,
+#                             mongo-tls.test (not 127.0.0.1: connecting by that address is a name mismatch)
+#   server.pem                server.crt + server.key combined (for mongod --tlsCertificateKeyFile)
 #   other-ca.crt              a CA nothing is signed by (an untrusted server)
 #   client-ca.crt             the CA the PostgreSQL server takes client certificates of
 #   client.crt, client.key    a client certificate of the user zz_cert, by client-ca
@@ -18,7 +19,7 @@ if [ -n "$(ls -A)" ] && [ ! -e .datarig-tls-fixture ]; then
     exit 1
 fi
 touch .datarig-tls-fixture
-rm -f ./*.crt ./*.key ./*.csr ./*.srl ./*.cnf
+rm -f ./*.crt ./*.key ./*.csr ./*.srl ./*.cnf ./*.pem
 ca() {
     openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=$2" \
         -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign \
@@ -35,11 +36,12 @@ leaf() {
 ca ca "datarig test CA"
 ca other-ca "datarig other CA"
 ca client-ca "datarig client CA"
-leaf server ca localhost "subjectAltName=DNS:localhost,DNS:pg-tls.test,DNS:mysql-tls.test
+leaf server ca localhost "subjectAltName=DNS:localhost,DNS:pg-tls.test,DNS:mysql-tls.test,DNS:mongo-tls.test
 extendedKeyUsage=serverAuth"
 leaf client client-ca zz_cert "extendedKeyUsage=clientAuth"
 leaf stranger other-ca zz_cert "extendedKeyUsage=clientAuth"
+cat server.crt server.key > server.pem
 rm -f ./*.srl other-ca.key
-chmod 600 ./*.key
+chmod 600 ./*.key server.pem
 chmod 644 ./*.crt
 pwd

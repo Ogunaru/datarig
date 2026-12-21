@@ -849,13 +849,14 @@ impl App {
     /// The table `rs` (tab `t`'s shown result) reads, as its statement and columns say, while
     /// nothing is pending (`None` then: the keys may have come or changed since it was resolved).
     fn edit_source(&self, t: &Tab, rs: &ResultSet) -> Option<Result<EditSource, ReadOnly>> {
+        let d = self.tab_dialect(t.id)?;
         rs.edit.batch.is_empty().then(|| {
             // A later result set of a batch: its statement is the whole batch, never one SELECT.
             if t.exec.shown.is_some_and(|k| k.set > 0) {
                 return Err(ReadOnly::Source(datarig_core::driver::keys::NotInsertable::NotSelect));
             }
             let cols: Vec<ColumnMeta> = rs.columns.iter().map(|c| c.meta.clone()).collect();
-            edit::source(self.tab_dialect(t.id), self.tab_keys(t).catalog(), &cols, t.shown_sql())
+            edit::source(d, self.tab_keys(t).catalog(), &cols, t.shown_sql())
         })
     }
 
@@ -1183,7 +1184,7 @@ impl App {
         if let Some(k) = read.iter().position(|r| r.len() < ncols) {
             return Err(refused(Msg::EditWhyNotRead { row: (rows.start + k + 1).to_string() }));
         }
-        let d = self.tab_dialect(t.id);
+        let Some(d) = self.tab_dialect(t.id) else { return Err(None) };
         let zone = self.tab_keys(t).catalog().and_then(|k| k.server_zone());
         if let Some((r, why)) = not_whole(d, rs, target, &read, rows.start, zone) {
             let reason = self.not_whole_reason(&why.why);
@@ -1228,7 +1229,7 @@ impl App {
             Ok(c) => c.clone(),
             Err(r) => return Err(refused(column_reason(r, name))),
         };
-        let d = self.tab_dialect(t.id);
+        let Some(d) = self.tab_dialect(t.id) else { return Err(None) };
         let zone = self.tab_keys(t).catalog().and_then(|k| k.server_zone());
         // A typed value is stored as shown only in a session that shows it so (a new row holds
         // no value shown rounded).
@@ -1340,7 +1341,7 @@ impl App {
             Identity::Key { columns, .. } => columns,
             Identity::Values { .. } => &[],
         };
-        let d = self.tab_dialect(t.id);
+        let Some(d) = self.tab_dialect(t.id) else { return Err(None) };
         let zone = self.tab_keys(t).catalog().and_then(|k| k.server_zone());
         let row = match at {
             RowAt::Read(r) => Some(r),
@@ -1412,7 +1413,7 @@ impl App {
             if let Some(k) = got.iter().position(|r| r.len() < ncols) {
                 return Err(refused(Msg::EditWhyNotRead { row: (read.start + k + 1).to_string() }));
             }
-            let d = self.tab_dialect(t.id);
+            let Some(d) = self.tab_dialect(t.id) else { return Err(None) };
             let zone = self.tab_keys(t).catalog().and_then(|k| k.server_zone());
             if let Some((r, why)) = not_whole(d, rs, target, &got, read.start, zone) {
                 let reason = self.not_whole_reason(&why.why);
@@ -1622,7 +1623,10 @@ impl App {
             return;
         };
         let text = self.tab().cell_edit.as_ref().map(CellEdit::text).unwrap_or_default();
-        let d = self.tab_dialect(self.tab().id);
+        let Some(d) = self.tab_dialect(self.tab().id) else {
+            self.tabs.active_mut().cell_edit = None;
+            return;
+        };
         let target = self.target_style_refusal(cells.iter().map(|&(_, c)| c)).map(|m| self.i18n.msg(&m).to_string());
         let checked = self.typed_whole(d, &text).and_then(|_| self.typed_ok(d, &c, &text));
         if let Err(reason) = target.map_or(checked, Err) {
@@ -1892,7 +1896,7 @@ impl App {
                 .and_then(|a| a.facts.clone()),
         };
         let applied_by = t.exec.current_facts().map(|f| &**f);
-        let choice = match &self.tab_dialect(t.id).engine().spec().edit {
+        let choice = match &self.tab_prepared_language(t.id).engine().spec().edit {
             Fact::Known(rules) => rules.duplicates_choice(structure_by.as_deref(), applied_by, format),
             Fact::No(why) => Fact::No(why.clone()),
             Fact::Unknown(why) => Fact::Unknown(why.clone()),

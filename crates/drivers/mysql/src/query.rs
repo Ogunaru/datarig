@@ -880,7 +880,7 @@ fn judged_on_fewer(judged: Judged, session: Judged) -> bool {
 fn judged_otherwise(read_in: Option<Dialect>, judged: Judged, session: Dialect, cmd: &DbCommand) -> bool {
     let Some(read_in) = read_in.filter(|d| *d != session) else { return false };
     let verdict = |sql: &str, d: Dialect| {
-        let mut c = d.engine().spec().risk.new_classifier(d, judged);
+        let mut c = d.engine().spec().risk.new_classifier(datarig_core::sql::dialect::Language::Sql(d), judged);
         (c.classify(sql), c.tx_step(sql))
     };
     user_text(cmd).into_iter().any(|sql| verdict(sql, read_in) != verdict(sql, session))

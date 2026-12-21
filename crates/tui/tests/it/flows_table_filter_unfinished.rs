@@ -81,8 +81,9 @@ fn engines() -> Vec<(EngineId, Dialect)> {
     let modes = [m, MySqlMode { ansi_quotes: true, ..m }, MySqlMode { no_backslash_escapes: true, ..m }];
     let mut out = Vec::new();
     for e in EngineId::ALL {
+        let Some(base) = e.spec().language.sql_dialect() else { continue };
         for mode in modes {
-            let d = e.spec().language.dialect().with_mode(mode);
+            let d = base.with_mode(mode);
             if !out.contains(&(*e, d)) {
                 out.push((*e, d));
             }
@@ -176,7 +177,7 @@ fn an_unreadable_token_and_a_parameter_are_refused_where_they_are() {
         (EngineId::Sqlite, "id > ? AND id < 9", "?", parameter),
         (EngineId::Postgres, "id = $1", "$1", parameter),
     ] {
-        let d = e.spec().language.dialect();
+        let d = e.spec().language.sql_dialect().expect("SQL test engine");
         let mut h = users(e, d);
         h.command(&format!("where {text}"));
         assert!(runs(&mut h).is_empty(), "{e:?} {text:?}");

@@ -35,7 +35,8 @@ impl Editor {
     /// The tokens of `text`, which starts where the lexer's state is `state`, in the editor's
     /// language.
     pub(super) fn lex(&self, text: &str, state: LexState) -> Vec<Token> {
-        lex_from(text, self.lang.dialect(), state)
+        let Some(dialect) = self.lang.sql_dialect() else { return Vec::new() };
+        lex_from(text, dialect, state)
     }
 
     /// Make the lexer states of lines `..=upto` current, lexing from the last current one.
@@ -50,6 +51,12 @@ impl Editor {
             return;
         }
         let from = self.valid - 1;
+        let Some(dialect) = self.lang.sql_dialect() else {
+            self.states.truncate(from + 1);
+            self.states.resize(upto + 1, LineState::Normal(LexState::default()));
+            self.valid = upto + 1;
+            return;
+        };
         let (base_line, base_byte, base_state) = self.restart_of(from);
         let mut region = String::from(&self.lines[base_line][base_byte..]);
         // Where each line after `base_line` starts in `region`.
@@ -62,7 +69,6 @@ impl Editor {
             starts.push((r, region.len()));
             region.push_str(&self.lines[r]);
         }
-        let dialect = self.lang.dialect();
         let toks = lex_from(&region, dialect, base_state);
         // The region's line starts back to (line, byte).
         let line_of = |off: usize| -> (usize, usize) {
@@ -123,7 +129,7 @@ impl Editor {
     pub(super) fn state_at(&mut self, off: usize) -> LexState {
         let row = self.pos_bytes(off).0;
         let (base, region, mut state) = self.region_text(row, row + 1);
-        let dialect = self.lang.dialect();
+        let Some(dialect) = self.lang.sql_dialect() else { return state };
         for t in lex_from(&region, dialect, state).iter().take_while(|t| base + t.end <= off) {
             state = state.after(t, &region, dialect);
         }
@@ -148,7 +154,7 @@ impl Editor {
     /// once per version of the text.
     pub(super) fn whole_runs(&mut self) -> &[Statement] {
         if self.whole_runs.as_ref().is_none_or(|(v, _)| *v != self.version) {
-            let runs = runs_from(&self.text(), self.lang.dialect(), LexState::default());
+            let runs = self.lang.sql_dialect().map_or_else(Vec::new, |d| runs_from(&self.text(), d, LexState::default()));
             self.whole_runs = Some((self.version, runs));
         }
         self.whole_runs.as_ref().map_or(&[], |(_, r)| r)
@@ -160,7 +166,8 @@ impl Editor {
     /// Server text, the `GO` batch under the cursor ([`Editor::whole_runs`]): a variable lives
     /// for its batch.
     pub fn current_statement(&mut self) -> Option<(usize, usize, String)> {
-        if runs_need_whole_text(self.lang.dialect()) {
+        let dialect = self.lang.sql_dialect()?;
+        if runs_need_whole_text(dialect) {
             let c = self.offset();
             let runs = self.whole_runs();
             let st = runs[statement_at(runs, c)?];
@@ -173,7 +180,7 @@ impl Editor {
             // The statement the cursor is in must end in the region (at a terminator the cursor
             // is not past; it may be inside one of more than one character).
             if to_end || toks.iter().any(|t| t.ends_statement() && t.end > c) {
-                let stmts: Vec<Statement> = split_from(&region, self.lang.dialect(), state);
+                let stmts: Vec<Statement> = split_from(&region, dialect, state);
                 // A statement before the region's first `;` may have started before the region.
                 let whole_from =
                     if base == 0 { 0 } else { toks.iter().find(|t| t.ends_statement()).map_or(usize::MAX, |t| t.end) };

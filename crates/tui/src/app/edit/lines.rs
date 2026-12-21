@@ -6,7 +6,6 @@
 
 use super::*;
 use crate::widgets::editor::{EdEvent, Editor, ExDone, Mode};
-use datarig_core::sql::dialect::Language;
 use ratatui::layout::Rect;
 
 /// The editor of several lines of an open cell editor.
@@ -62,7 +61,7 @@ impl App {
     }
 
     fn cell_edit_to_lines_at(&mut self, text: &str, typing: bool) {
-        let lang = Language::Sql(self.tab_dialect(self.tab().id));
+        let lang = self.tab_prepared_language(self.tab().id);
         let Some(e) = self.tabs.active_mut().cell_edit.as_mut() else { return };
         let crlf = crlf(text);
         let mut editor = Editor::new(&if crlf { text.replace("\r\n", "\n") } else { text.to_string() });
