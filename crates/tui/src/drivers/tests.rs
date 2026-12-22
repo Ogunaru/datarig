@@ -11,10 +11,12 @@ const MY_GLYPH: &str = "\u{e704}";
 const MARIA_GLYPH: &str = "\u{e828}";
 const SQLITE_GLYPH: &str = "\u{e7c4}";
 const MSSQL_GLYPH: &str = "\u{e82e}";
+const MONGO_GLYPH: &str = "\u{e7a4}";
 const PG: Option<&[EngineId]> = Some(&[EngineId::Postgres]);
 const MY: Option<&[EngineId]> = Some(&[EngineId::MySql, EngineId::MariaDb]);
 const SQLITE: Option<&[EngineId]> = Some(&[EngineId::Sqlite]);
 const MSSQL: Option<&[EngineId]> = Some(&[EngineId::SqlServer]);
+const MONGO: Option<&[EngineId]> = Some(&[EngineId::MongoDb]);
 
 /// What every reader of a profile's driver name answers for it.
 #[derive(Debug, PartialEq, Eq)]
@@ -72,41 +74,45 @@ fn answers(driver: &str) -> Answers {
 /// other reader already read it.
 #[test]
 fn the_five_parsers_answer_as_before() {
-    use Scheme::{MySql as MyScheme, Postgres as PgScheme, SqlServer as SqlScheme};
+    use Scheme::{MongoDb as MongoScheme, MySql as MyScheme, Postgres as PgScheme, SqlServer as SqlScheme};
     let (pg, my) = (Some(Dbms::Postgres), Some(Dbms::MySql));
     #[rustfmt::skip]
-    let table: [Row; 24] = [
-        ("postgres",      PG,   PgScheme, 5432, pg,   PG_GLYPH,       0, "PostgreSQL",    false),
-        ("postgresql",    PG,   PgScheme, 5432, pg,   PG_GLYPH,       0, "PostgreSQL",    false),
-        ("PostgreSQL",    PG,   PgScheme, 5432, pg,   PG_GLYPH,       0, "PostgreSQL",    false), // was the unknown icon
-        ("pg",            PG,   PgScheme, 5432, pg,   PG_GLYPH,       0, "PostgreSQL",    false),
-        ("PG",            PG,   PgScheme, 5432, pg,   PG_GLYPH,       0, "PostgreSQL",    false), // was the unknown icon
-        ("mysql",         MY,   MyScheme, 3306, my,   MY_GLYPH,       1, "MySQL",         true),
-        ("MySQL",         MY,   MyScheme, 3306, my,   MY_GLYPH,       1, "MySQL",         true),  // was the unknown icon
-        ("mariadb",       MY,   MyScheme, 3306, my,   MARIA_GLYPH,    2, "MariaDB",       true),
-        ("MariaDB",       MY,   MyScheme, 3306, my,   MARIA_GLYPH,    2, "MariaDB",       true),  // was the unknown icon
-        ("MARIADB",       MY,   MyScheme, 3306, my,   MARIA_GLYPH,    2, "MariaDB",       true),  // was the unknown icon
-        ("redis",         None, PgScheme, 5432, None, "\u{e76d}",     5, "Redis",         false),
-        ("Redis",         None, PgScheme, 5432, None, UNKNOWN_DRIVER, 5, "Redis",         false),
-        ("elasticsearch", None, PgScheme, 5432, None, "\u{e7ca}",     6, "Elasticsearch", false),
+    let table: [Row; 27] = [
+        ("postgres",      PG,    PgScheme,    5432,  pg,                    PG_GLYPH,       0, "PostgreSQL",    false),
+        ("postgresql",    PG,    PgScheme,    5432,  pg,                    PG_GLYPH,       0, "PostgreSQL",    false),
+        ("PostgreSQL",    PG,    PgScheme,    5432,  pg,                    PG_GLYPH,       0, "PostgreSQL",    false), // was the unknown icon
+        ("pg",            PG,    PgScheme,    5432,  pg,                    PG_GLYPH,       0, "PostgreSQL",    false),
+        ("PG",            PG,    PgScheme,    5432,  pg,                    PG_GLYPH,       0, "PostgreSQL",    false), // was the unknown icon
+        ("mysql",         MY,    MyScheme,    3306,  my,                    MY_GLYPH,       1, "MySQL",         true),
+        ("MySQL",         MY,    MyScheme,    3306,  my,                    MY_GLYPH,       1, "MySQL",         true),  // was the unknown icon
+        ("mariadb",       MY,    MyScheme,    3306,  my,                    MARIA_GLYPH,    2, "MariaDB",       true),
+        ("MariaDB",       MY,    MyScheme,    3306,  my,                    MARIA_GLYPH,    2, "MariaDB",       true),  // was the unknown icon
+        ("MARIADB",       MY,    MyScheme,    3306,  my,                    MARIA_GLYPH,    2, "MariaDB",       true),  // was the unknown icon
+        ("redis",         None,  PgScheme,    5432,  None,                  "\u{e76d}",     6, "Redis",         false),
+        ("Redis",         None,  PgScheme,    5432,  None,                  UNKNOWN_DRIVER, 6, "Redis",         false),
+        ("elasticsearch", None,  PgScheme,    5432,  None,                  "\u{e7ca}",     7, "Elasticsearch", false),
         // SQLite's engine, presets and session name, its form row and its icon.
-        ("sqlite",        SQLITE, PgScheme, 5432, Some(Dbms::Sqlite), SQLITE_GLYPH, 3, "SQLite", false),
-        ("SQLite",        SQLITE, PgScheme, 5432, Some(Dbms::Sqlite), SQLITE_GLYPH, 3, "SQLite", false),
-        ("sqlite3",       SQLITE, PgScheme, 5432, Some(Dbms::Sqlite), SQLITE_GLYPH, 3, "SQLite", false),
+        ("sqlite",        SQLITE, PgScheme,   5432,  Some(Dbms::Sqlite),    SQLITE_GLYPH,   3, "SQLite",        false),
+        ("SQLite",        SQLITE, PgScheme,   5432,  Some(Dbms::Sqlite),    SQLITE_GLYPH,   3, "SQLite",        false),
+        ("sqlite3",       SQLITE, PgScheme,   5432,  Some(Dbms::Sqlite),    SQLITE_GLYPH,   3, "SQLite",        false),
         // SQL Server's engine, URL form, port and presets, its form row and its icon.
-        ("sqlserver",     MSSQL, SqlScheme, 1433, Some(Dbms::SqlServer), MSSQL_GLYPH, 4, "SQL Server", false),
-        ("SQLServer",     MSSQL, SqlScheme, 1433, Some(Dbms::SqlServer), MSSQL_GLYPH, 4, "SQL Server", false),
-        ("mssql",         MSSQL, SqlScheme, 1433, Some(Dbms::SqlServer), MSSQL_GLYPH, 4, "SQL Server", false),
-        ("oracle",        None, PgScheme, 5432, None, UNKNOWN_DRIVER, 0, "PostgreSQL",    false),
-        ("",              None, PgScheme, 5432, None, UNKNOWN_DRIVER, 0, "PostgreSQL",    false),
-        (" mysql",        None, PgScheme, 5432, None, UNKNOWN_DRIVER, 0, "PostgreSQL",    false),
-        ("mysql ",        None, PgScheme, 5432, None, UNKNOWN_DRIVER, 0, "PostgreSQL",    false),
-        ("my sql",        None, PgScheme, 5432, None, UNKNOWN_DRIVER, 0, "PostgreSQL",    false),
+        ("sqlserver",     MSSQL, SqlScheme,   1433,  Some(Dbms::SqlServer), MSSQL_GLYPH,    4, "SQL Server",    false),
+        ("SQLServer",     MSSQL, SqlScheme,   1433,  Some(Dbms::SqlServer), MSSQL_GLYPH,    4, "SQL Server",    false),
+        ("mssql",         MSSQL, SqlScheme,   1433,  Some(Dbms::SqlServer), MSSQL_GLYPH,    4, "SQL Server",    false),
+        // MongoDB's engine, URL form, port, form row and icon (no Startup SQL presets).
+        ("mongodb",       MONGO, MongoScheme, 27017, None,                  MONGO_GLYPH,    5, "MongoDB",       false),
+        ("MongoDB",       MONGO, MongoScheme, 27017, None,                  MONGO_GLYPH,    5, "MongoDB",       false),
+        ("mongo",         MONGO, MongoScheme, 27017, None,                  MONGO_GLYPH,    5, "MongoDB",       false),
+        ("oracle",        None,  PgScheme,    5432,  None,                  UNKNOWN_DRIVER, 0, "PostgreSQL",    false),
+        ("",              None,  PgScheme,    5432,  None,                  UNKNOWN_DRIVER, 0, "PostgreSQL",    false),
+        (" mysql",        None,  PgScheme,    5432,  None,                  UNKNOWN_DRIVER, 0, "PostgreSQL",    false),
+        ("mysql ",        None,  PgScheme,    5432,  None,                  UNKNOWN_DRIVER, 0, "PostgreSQL",    false),
+        ("my sql",        None,  PgScheme,    5432,  None,                  UNKNOWN_DRIVER, 0, "PostgreSQL",    false),
     ];
     for (driver, engines, scheme, port, dbms, glyph, form_index, form_label, form_mysql) in table {
         // The TLS mode a profile without one connects with, by the driver's name for it.
         let tls_name = match scheme {
-            PgScheme => "disable",
+            PgScheme | MongoScheme => "disable",
             MyScheme => "PREFERRED",
             SqlScheme => "prefer",
         };
@@ -116,6 +122,7 @@ fn the_five_parsers_answer_as_before() {
             1 | 2 => (my, MyScheme),
             3 => (Some(Dbms::Sqlite), PgScheme),
             4 => (Some(Dbms::SqlServer), SqlScheme),
+            5 => (None, MongoScheme),
             _ => (None, PgScheme),
         };
         let want = Answers {

@@ -222,10 +222,22 @@ fn objects_being_changed_are_counted_after_their_groups_listed_ones() {
         ]
     );
     let en = I18n::new(Lang::En);
-    let (text, style) = t.label(Node::Changing(0, Group::Tables), &en);
+    let terms = datarig_core::engine::ObjectTerms::Tables;
+    let (text, style) = t.label(Node::Changing(0, Group::Tables), &en, terms);
     assert_eq!(text, "\u{27f3} 2 changing");
-    assert_eq!(style, t.label(Node::Empty(0), &en).1, "dim, as (empty)");
-    assert_eq!(t.label(Node::Changing(1, Group::Views), &en).0, "\u{27f3} 1 changing");
+    assert_eq!(style, t.label(Node::Empty(0), &en, terms).1, "dim, as (empty)");
+    assert_eq!(t.label(Node::Changing(1, Group::Views), &en, terms).0, "\u{27f3} 1 changing");
+    assert_eq!(t.label(Node::Group(0, Group::Tables), &en, terms).0, "Tables");
+    assert_eq!(
+        t.label(Node::Group(0, Group::Tables), &en, datarig_core::engine::ObjectTerms::Collections).0,
+        "Collections"
+    );
+    assert_eq!(t.label(Node::Group(0, Group::Views), &en, datarig_core::engine::ObjectTerms::Collections).0, "Views");
+    let ko = I18n::new(Lang::Ko);
+    assert_eq!(
+        t.label(Node::Group(0, Group::Tables), &ko, datarig_core::engine::ObjectTerms::Collections).0,
+        "컬렉션"
+    );
     // Nothing being changed: the empty schema says so.
     let mut t = changing_tree();
     t.set_objects("log", Ok(SchemaObjects::default()));

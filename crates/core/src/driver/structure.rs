@@ -18,6 +18,8 @@ pub enum RelationKind {
     ForeignTable,
     View,
     MaterializedView,
+    /// A document collection (MongoDB).
+    Collection,
 }
 
 /// One group of a table's structure in the explorer.
@@ -39,7 +41,8 @@ impl RelationKind {
     /// The groups a relation of this kind can have, in the order they are shown: a table all of
     /// them (the tables that reference it after its own foreign keys), a view its columns and
     /// triggers (`INSTEAD OF`), a materialized view its columns and
-    /// indexes, a foreign table its columns, checks and triggers.
+    /// indexes, a foreign table its columns, checks and triggers, a collection its fields,
+    /// primary key, indexes and validator checks.
     pub fn groups(self) -> &'static [StructureGroup] {
         use StructureGroup::*;
         match self {
@@ -56,12 +59,19 @@ impl RelationKind {
             RelationKind::ForeignTable => &[Columns, CheckConstraints, Triggers],
             RelationKind::View => &[Columns, Triggers],
             RelationKind::MaterializedView => &[Columns, Indexes],
+            RelationKind::Collection => &[Columns, PrimaryKey, Indexes, CheckConstraints],
         }
     }
 
     /// It has storage of its own whose size and rows the server estimates.
     pub fn has_storage(self) -> bool {
-        matches!(self, RelationKind::Table | RelationKind::PartitionedTable | RelationKind::MaterializedView)
+        matches!(
+            self,
+            RelationKind::Table
+                | RelationKind::PartitionedTable
+                | RelationKind::MaterializedView
+                | RelationKind::Collection
+        )
     }
 }
 

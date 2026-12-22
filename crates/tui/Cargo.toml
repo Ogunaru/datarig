@@ -25,6 +25,7 @@ datarig-core.workspace = true
 datarig-export-formats.workspace = true
 datarig-i18n.workspace = true
 datarig-update.workspace = true
+datarig-driver-mongodb.workspace = true
 datarig-driver-mssql.workspace = true
 datarig-driver-mysql.workspace = true
 datarig-driver-postgres.workspace = true

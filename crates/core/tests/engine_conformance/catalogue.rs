@@ -3,13 +3,13 @@
 //! (`EngineSpec::hierarchy`). No answer depends on the server's version.
 
 use crate::Case;
-use crate::Engine::{self, MariaDb, MySql, Pg, Sqlite};
+use crate::Engine::{self, MariaDb, MongoDb, MySql, Pg, Sqlite};
 use datarig_core::engine::Fact;
 
 /// `CatalogueRules::invisible` of engine `e`: whether a table read may name the columns
 /// `SELECT *` leaves out.
 pub fn invisible(e: Engine, _: &()) -> String {
-    format!("{:?}", e.dialect().engine().spec().catalogue.invisible())
+    format!("{:?}", e.engine().spec().catalogue.invisible())
 }
 
 pub fn invisible_cases() -> Vec<Case<()>> {
@@ -22,6 +22,7 @@ pub fn invisible_cases() -> Vec<Case<()>> {
             (MariaDb, "Known(())"),
             (Sqlite, "No(NotBuilt)"),
             (Engine::SqlServer, "No(NotBuilt)"),
+            (MongoDb, "No(NotOnEngine)"),
         ],
     }]
 }
@@ -29,7 +30,7 @@ pub fn invisible_cases() -> Vec<Case<()>> {
 /// `CatalogueRules::links` of engine `e`: whether the key catalogue holds the links between
 /// tables.
 pub fn links(e: Engine, _: &()) -> String {
-    format!("{:?}", e.dialect().engine().spec().catalogue.links())
+    format!("{:?}", e.engine().spec().catalogue.links())
 }
 
 pub fn links_cases() -> Vec<Case<()>> {
@@ -42,6 +43,27 @@ pub fn links_cases() -> Vec<Case<()>> {
             (MariaDb, "Known(())"),
             (Sqlite, "Known(())"),
             (Engine::SqlServer, "Known(())"),
+            (MongoDb, "No(NotOnEngine)"),
+        ],
+    }]
+}
+
+/// `CatalogueRules::object_terms` of engine `e`.
+pub fn object_terms(e: Engine, _: &()) -> String {
+    format!("{:?}", e.engine().spec().catalogue.object_terms())
+}
+
+pub fn object_terms_cases() -> Vec<Case<()>> {
+    vec![Case {
+        name: "the explorer's primary relation group",
+        input: (),
+        expect: &[
+            (Pg, "Tables"),
+            (MySql, "Tables"),
+            (MariaDb, "Tables"),
+            (Sqlite, "Tables"),
+            (Engine::SqlServer, "Tables"),
+            (MongoDb, "Collections"),
         ],
     }]
 }
@@ -59,12 +81,12 @@ pub enum DdlQuestion {
 
 /// `CatalogueRules::result_tables` of engine `e`.
 pub fn result_tables(e: Engine, _: &()) -> String {
-    format!("{:?}", e.dialect().engine().spec().catalogue.result_tables())
+    format!("{:?}", e.engine().spec().catalogue.result_tables())
 }
 
 /// The answer of engine `e`'s DDL rules to `q`, or why it has none.
 pub fn ddl(e: Engine, q: &DdlQuestion) -> String {
-    match &e.dialect().engine().spec().ddl {
+    match &e.engine().spec().ddl {
         Fact::Known(rules) => match q {
             DdlQuestion::IndexDdl => format!("{:?}", rules.index_ddl()),
             DdlQuestion::ToConsole => format!("{:?}", rules.to_console()),
@@ -78,7 +100,7 @@ pub fn ddl(e: Engine, q: &DdlQuestion) -> String {
 
 /// `EngineSpec::hierarchy` of engine `e`.
 pub fn hierarchy(e: Engine, _: &()) -> String {
-    format!("{:?}", e.dialect().engine().spec().hierarchy)
+    format!("{:?}", e.engine().spec().hierarchy)
 }
 
 pub fn catalogue_cases() -> Vec<Case<()>> {
@@ -91,6 +113,7 @@ pub fn catalogue_cases() -> Vec<Case<()>> {
             (MariaDb, "ByName"),
             (Sqlite, "ByName"),
             (Engine::SqlServer, "ByName"),
+            (MongoDb, "ByName"),
         ],
     }]
 }
@@ -100,7 +123,14 @@ pub fn ddl_cases() -> Vec<Case<DdlQuestion>> {
         Case {
             name: "the DDL of an index",
             input: DdlQuestion::IndexDdl,
-            expect: &[(Pg, "Own"), (MySql, "Table"), (MariaDb, "Table"), (Sqlite, "Own"), (Engine::SqlServer, "Table")],
+            expect: &[
+                (Pg, "Own"),
+                (MySql, "Table"),
+                (MariaDb, "Table"),
+                (Sqlite, "Own"),
+                (Engine::SqlServer, "Table"),
+                (MongoDb, "No(NotBuilt)"),
+            ],
         },
         Case {
             name: "a DDL tab's text in a console",
@@ -111,6 +141,7 @@ pub fn ddl_cases() -> Vec<Case<DdlQuestion>> {
                 (MariaDb, "Requoted"),
                 (Sqlite, "AsRead"),
                 (Engine::SqlServer, "AsRead"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -122,6 +153,7 @@ pub fn ddl_cases() -> Vec<Case<DdlQuestion>> {
                 (MariaDb, "Backticks"),
                 (Sqlite, "Backticks"),
                 (Engine::SqlServer, "Brackets"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -133,6 +165,7 @@ pub fn ddl_cases() -> Vec<Case<DdlQuestion>> {
                 (MariaDb, "ShowCreateRoutine"),
                 (Sqlite, "NeverHidden"),
                 (Engine::SqlServer, "NeverHidden"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
     ]
@@ -148,6 +181,7 @@ pub fn hierarchy_cases() -> Vec<Case<()>> {
             (MariaDb, "SchemaOnly"),
             (Sqlite, "SchemaOnly"),
             (Engine::SqlServer, "DatabaseSchema"),
+            (MongoDb, "SchemaOnly"),
         ],
     }]
 }
@@ -156,7 +190,7 @@ pub fn hierarchy_cases() -> Vec<Case<()>> {
 /// described as (`-`: none), whether it is shown in the session's zone, and the kind its
 /// literals are written for (`FilterSql::catalogue_meta`, `catalogue_zoned`, `catalogue_kind`).
 pub fn filter_types(e: Engine, ty: &&'static str) -> String {
-    match &e.dialect().engine().spec().filter {
+    match &e.engine().spec().filter {
         Fact::Known(f) => {
             let meta = f.catalogue_meta("c", ty).map_or("-".to_string(), |m| format!("{} {:?}", m.type_name, m.kind));
             format!("{meta} | {} | {:?}", f.catalogue_zoned(ty), f.catalogue_kind(ty))
@@ -178,6 +212,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "tinyint(1) Integer | false | Number"),
                 (Sqlite, "- | false | Number"),
                 (Engine::SqlServer, "- | false | Number"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -189,6 +224,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "int unsigned Integer | false | Number"),
                 (Sqlite, "- | false | Number"),
                 (Engine::SqlServer, "- | false | Number"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -200,6 +236,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "timestamp TimestampTz | true | Other"),
                 (Sqlite, "- | false | Other"),
                 (Engine::SqlServer, "- | false | Bytes"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -211,6 +248,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "datetime Timestamp | false | Other"),
                 (Sqlite, "- | false | Other"),
                 (Engine::SqlServer, "- | false | Other"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -222,6 +260,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "float Float | false | Real"),
                 (Sqlite, "- | false | Number"),
                 (Engine::SqlServer, "- | false | Number"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -233,6 +272,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "double precision Other | false | Number"),
                 (Sqlite, "- | false | Number"),
                 (Engine::SqlServer, "- | false | Other"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -244,6 +284,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "real Other | false | Number"),
                 (Sqlite, "- | false | Number"),
                 (Engine::SqlServer, "- | false | Number"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -255,6 +296,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "bytea Other | false | Other"),
                 (Sqlite, "- | false | Other"),
                 (Engine::SqlServer, "- | false | Other"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -266,6 +308,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "varchar Text | false | Text"),
                 (Sqlite, "- | false | Text"),
                 (Engine::SqlServer, "- | false | Text"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -277,6 +320,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "character varying Other | false | Other"),
                 (Sqlite, "- | false | Text"),
                 (Engine::SqlServer, "- | false | Other"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -288,6 +332,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "numeric Other | false | Number"),
                 (Sqlite, "- | false | Other"),
                 (Engine::SqlServer, "- | false | Number"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -299,6 +344,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "geometry Bytes | false | Other"),
                 (Sqlite, "- | false | Number"),
                 (Engine::SqlServer, "- | false | Other"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -310,6 +356,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "vector Bytes | false | Other"),
                 (Sqlite, "- | false | Other"),
                 (Engine::SqlServer, "- | false | Other"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -321,6 +368,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "text[] Other | false | Other"),
                 (Sqlite, "- | false | Text"),
                 (Engine::SqlServer, "- | false | Other"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -332,6 +380,7 @@ pub fn filter_type_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "my_domain Other | false | Other"),
                 (Sqlite, "- | false | Other"),
                 (Engine::SqlServer, "- | false | Other"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
     ]

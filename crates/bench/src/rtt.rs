@@ -65,7 +65,9 @@ impl WiredSession {
         let port = d.port.unwrap_or(d.scheme.default_port());
         let p = match d.scheme {
             Scheme::Postgres => proxy::start(d.host.clone(), port, one_way).await,
-            Scheme::MySql | Scheme::SqlServer => proxy::start_raw(d.host.clone(), port, one_way).await,
+            Scheme::MySql | Scheme::SqlServer | Scheme::MongoDb => {
+                proxy::start_raw(d.host.clone(), port, one_way).await
+            }
         }
         .map_err(|e| e.to_string())?;
         let cfg = ConnectionConfig {
@@ -74,6 +76,7 @@ impl WiredSession {
                 Scheme::Postgres => "postgres".into(),
                 Scheme::MySql => "mysql".into(),
                 Scheme::SqlServer => "sqlserver".into(),
+                Scheme::MongoDb => "mongodb".into(),
             },
             host: "127.0.0.1".into(),
             port: p.port,

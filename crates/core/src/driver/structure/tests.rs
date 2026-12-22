@@ -46,7 +46,9 @@ fn groups_follow_the_kind() {
     assert_eq!(RelationKind::View.groups(), [Columns, Triggers]);
     assert_eq!(RelationKind::MaterializedView.groups(), [Columns, Indexes]);
     assert_eq!(RelationKind::ForeignTable.groups(), [Columns, CheckConstraints, Triggers]);
+    assert_eq!(RelationKind::Collection.groups(), [Columns, PrimaryKey, Indexes, CheckConstraints]);
     assert!(RelationKind::MaterializedView.has_storage() && !RelationKind::View.has_storage());
+    assert!(RelationKind::Collection.has_storage());
     assert!(!RelationKind::ForeignTable.has_storage());
 }
 

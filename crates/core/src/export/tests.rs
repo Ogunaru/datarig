@@ -426,10 +426,12 @@ fn bytes_and_bits_are_written_as_text() {
     assert_eq!(Kind::from(ValueKind::Bit), Kind::Bit);
 }
 
-/// A dialect of each engine, in the order of [`crate::engine::EngineId::ALL`].
+/// A dialect of each SQL engine, in the order of [`crate::engine::EngineId::ALL`].
 fn every_engine() -> [Dialect; 5] {
     let all = [PG, MY, Dialect::MariaDb(crate::sql::dialect::MySqlMode::default()), Dialect::Sqlite, Dialect::Mssql];
-    assert_eq!(all.map(Dialect::engine), crate::engine::EngineId::ALL, "one dialect of each engine");
+    let sql_engines: Vec<_> =
+        crate::engine::EngineId::ALL.iter().copied().filter(|e| e.spec().language.sql_dialect().is_some()).collect();
+    assert_eq!(all.map(Dialect::engine).as_slice(), sql_engines.as_slice(), "one dialect of each SQL engine");
     all
 }
 

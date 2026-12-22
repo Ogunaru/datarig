@@ -47,12 +47,13 @@ pub const CURATED: [(&str, &str, &str); 24] = [
 
 /// `(driver, Nerd Fonts glyph name, glyph)`. `nf-md-elasticsearch` does not exist
 /// in Nerd Fonts v3; its devicon is used instead.
-pub const DRIVERS: [(&str, &str, &str); 7] = [
+pub const DRIVERS: [(&str, &str, &str); 8] = [
     ("postgres", "nf-dev-postgresql", "\u{e76e}"),
     ("mysql", "nf-dev-mysql", "\u{e704}"),
     (crate::drivers::MARIADB_FORM_KEY, "nf-dev-mariadb", "\u{e828}"),
     ("sqlite", "nf-dev-sqlite", "\u{e7c4}"),
     ("sqlserver", "nf-dev-microsoftsqlserver", "\u{e82e}"),
+    ("mongodb", "nf-dev-mongodb", "\u{e7a4}"),
     ("redis", "nf-dev-redis", "\u{e76d}"),
     ("elasticsearch", "nf-dev-elasticsearch", "\u{e7ca}"),
 ];
@@ -352,15 +353,18 @@ impl TypeCategory {
         match base {
             "text" | "character varying" | "character" | "varchar" | "char" | "bpchar" | "name" | "citext"
             | "tinytext" | "mediumtext" | "longtext" | "nvarchar" | "nchar" | "string" => TypeCategory::Text,
-            "smallint" | "integer" | "bigint" | "int" | "int2" | "int4" | "int8" | "tinyint" | "mediumint"
-            | "numeric" | "decimal" | "real" | "double precision" | "double" | "float" | "float4" | "float8"
-            | "money" | "oid" | "serial" | "smallserial" | "bigserial" => TypeCategory::Number,
+            "smallint" | "integer" | "bigint" | "int" | "int2" | "int4" | "int8" | "int32" | "int64" | "long"
+            | "tinyint" | "mediumint" | "numeric" | "decimal" | "decimal128" | "real" | "double precision"
+            | "double" | "float" | "float4" | "float8" | "money" | "oid" | "serial" | "smallserial" | "bigserial" => {
+                TypeCategory::Number
+            }
             "date" | "interval" | "datetime" | "year" => TypeCategory::DateTime,
             "boolean" | "bool" => TypeCategory::Boolean,
-            "json" | "jsonb" | "jsonpath" => TypeCategory::Json,
-            "uuid" => TypeCategory::Uuid,
+            "json" | "jsonb" | "jsonpath" | "object" | "document" => TypeCategory::Json,
+            "uuid" | "objectid" => TypeCategory::Uuid,
             "bytea" | "bit" | "bit varying" | "varbit" | "blob" | "tinyblob" | "mediumblob" | "longblob" | "binary"
-            | "varbinary" => TypeCategory::Binary,
+            | "varbinary" | "bindata" => TypeCategory::Binary,
+            "array" => TypeCategory::Array,
             // `time`, `timetz`, `timestamp`, `timestamptz` and their `with(out) time zone` forms, an
             // `interval` with its fields (`day to second`).
             _ if matches!(first, "time" | "timetz" | "timestamp" | "timestamptz" | "interval") => {

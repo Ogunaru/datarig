@@ -4,10 +4,11 @@
 //! written in. An engine that takes no edits answers its reason for every case.
 
 use crate::Case;
-use crate::Engine::{self, MariaDb, MySql, Pg, Sqlite};
+use crate::Engine::{self, MariaDb, MongoDb, MySql, Pg, Sqlite};
 use datarig_core::driver::{EditFormat, MySqlEdit};
 use datarig_core::engine::{
-    EngineFacts, EngineId, Fact, MssqlFacts, MyFacts, PgFacts, ServerFacts, SqliteFacts, Topology, Version, Why,
+    EngineFacts, EngineId, Fact, MongoFacts, MssqlFacts, MyFacts, PgFacts, ServerFacts, SqliteFacts, Topology, Version,
+    Why,
 };
 
 /// The two sessions and the format.
@@ -34,13 +35,14 @@ fn facts(e: EngineId, v: Version) -> ServerFacts {
             EngineId::MariaDb => EngineFacts::MariaDb(my),
             EngineId::Sqlite => EngineFacts::Sqlite(SqliteFacts::default()),
             EngineId::SqlServer => EngineFacts::SqlServer(MssqlFacts::default()),
+            EngineId::MongoDb => EngineFacts::MongoDb(MongoFacts::default()),
         },
     }
 }
 
 /// The answer of engine `e`'s rules for `s`.
 pub fn choice(e: Engine, s: &Sessions) -> String {
-    let id = e.dialect().engine();
+    let id = e.engine();
     let rules = match &id.spec().edit {
         Fact::Known(r) => *r,
         Fact::No(why) => return format!("No({why:?})"),
@@ -54,6 +56,7 @@ pub fn choice(e: Engine, s: &Sessions) -> String {
         (EngineId::MySql | EngineId::MariaDb, false) => EditFormat::MySql(MySqlEdit { nowait: false }),
         (EngineId::Sqlite, _) => EditFormat::Sqlite,
         (EngineId::SqlServer, _) => EditFormat::Mssql,
+        (EngineId::MongoDb, _) => unreachable!("MongoDB edit rules are Fact::No(NotBuilt)"),
     };
     format!("{:?}", rules.duplicates_choice(read.as_ref(), applies.as_ref(), format))
 }
@@ -71,6 +74,7 @@ pub fn cases() -> Vec<Case<Sessions>> {
                 (MariaDb, "Known(())"),
                 (Sqlite, "Known(())"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -82,6 +86,7 @@ pub fn cases() -> Vec<Case<Sessions>> {
                 (MariaDb, "Unknown(NotChecked)"),
                 (Sqlite, "Known(())"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -93,6 +98,7 @@ pub fn cases() -> Vec<Case<Sessions>> {
                 (MariaDb, "Unknown(NotChecked)"),
                 (Sqlite, "Known(())"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -104,6 +110,7 @@ pub fn cases() -> Vec<Case<Sessions>> {
                 (MariaDb, "No(SessionsDiffer)"),
                 (Sqlite, "Known(())"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -119,6 +126,7 @@ pub fn cases() -> Vec<Case<Sessions>> {
                 (MariaDb, "Known(())"),
                 (Sqlite, "Known(())"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -130,6 +138,7 @@ pub fn cases() -> Vec<Case<Sessions>> {
                 (MariaDb, "No(EditFormatDiffers)"),
                 (Sqlite, "Known(())"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (MongoDb, "No(NotBuilt)"),
             ],
         },
     ]

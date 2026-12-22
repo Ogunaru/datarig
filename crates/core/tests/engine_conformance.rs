@@ -58,12 +58,13 @@ mod tx;
 #[path = "engine_conformance/values.rs"]
 mod values;
 
-use datarig_core::sql::dialect::{Dialect, DollarQuotes, MySqlMode};
+use datarig_core::engine::EngineId;
+use datarig_core::sql::dialect::{Dialect, DollarQuotes, Language, MySqlMode};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-/// An engine a case runs on: the five every case must answer, and the MySQL sql modes a case
-/// may add where they change the output.
+/// An engine a case runs on: the six every engine-level case must answer, and the MySQL sql
+/// modes a case may add where they change the output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Engine {
     Pg,
@@ -71,6 +72,7 @@ pub enum Engine {
     MariaDb,
     Sqlite,
     SqlServer,
+    MongoDb,
     /// MySQL with `ANSI_QUOTES`.
     MySqlAnsiQuotes,
     /// MySQL with `NO_BACKSLASH_ESCAPES`.
@@ -93,6 +95,8 @@ pub enum Engine {
     SqliteVersionUnknown,
     /// SQL Server whose version did not parse.
     SqlServerVersionUnknown,
+    /// MongoDB whose version did not parse.
+    MongoDbVersionUnknown,
     /// MySQL 8.0.18, the last version that reads no time zone offset in a `TIMESTAMP` value.
     MySql8018,
     /// MySQL 8.0.19, the first version that reads one.
@@ -103,12 +107,28 @@ pub enum Engine {
     MySqlNotChecked,
 }
 
-/// The engines every case must have an expectation for.
-pub const ENGINES: [Engine; 5] = [Engine::Pg, Engine::MySql, Engine::MariaDb, Engine::Sqlite, Engine::SqlServer];
+/// The engines every engine-level case must have an expectation for.
+pub const ENGINES: [Engine; 6] =
+    [Engine::Pg, Engine::MySql, Engine::MariaDb, Engine::Sqlite, Engine::SqlServer, Engine::MongoDb];
+
+/// The SQL engines every SQL-dialect-only case must have an expectation for.
+pub const SQL_ENGINES: [Engine; 5] = [Engine::Pg, Engine::MySql, Engine::MariaDb, Engine::Sqlite, Engine::SqlServer];
 
 /// The sessions whose server's version is not known that every case of a table of rules asked
 /// of a session's facts must also have an expectation for.
-pub const UNKNOWN_VERSION: [Engine; 7] = [
+pub const UNKNOWN_VERSION: [Engine; 8] = [
+    Engine::PgVersionUnknown,
+    Engine::MySqlVersionUnknown,
+    Engine::MariaDbVersionUnknown,
+    Engine::MySqlVersionsDisagree,
+    Engine::MariaDbVersionsDisagree,
+    Engine::SqliteVersionUnknown,
+    Engine::SqlServerVersionUnknown,
+    Engine::MongoDbVersionUnknown,
+];
+
+/// The SQL sessions whose server's version is not known, for SQL-dialect-only versioned tables.
+pub const SQL_UNKNOWN_VERSION: [Engine; 7] = [
     Engine::PgVersionUnknown,
     Engine::MySqlVersionUnknown,
     Engine::MariaDbVersionUnknown,
@@ -119,6 +139,36 @@ pub const UNKNOWN_VERSION: [Engine; 7] = [
 ];
 
 impl Engine {
+    /// The registry's engine id for this column.
+    pub fn engine(self) -> EngineId {
+        match self {
+            Engine::Pg | Engine::PgVersionUnknown => EngineId::Postgres,
+            Engine::MySql
+            | Engine::MySqlAnsiQuotes
+            | Engine::MySqlNoBackslashEscapes
+            | Engine::MySqlDollarNotKnown
+            | Engine::MySqlIgnoreSpace
+            | Engine::MySqlVersionUnknown
+            | Engine::MySqlVersionsDisagree
+            | Engine::MySql8018
+            | Engine::MySql8019
+            | Engine::MySqlEnginesDisagree
+            | Engine::MySqlNotChecked => EngineId::MySql,
+            Engine::MariaDb | Engine::MariaDbVersionUnknown | Engine::MariaDbVersionsDisagree => EngineId::MariaDb,
+            Engine::Sqlite | Engine::SqliteVersionUnknown => EngineId::Sqlite,
+            Engine::SqlServer | Engine::SqlServerVersionUnknown => EngineId::SqlServer,
+            Engine::MongoDb | Engine::MongoDbVersionUnknown => EngineId::MongoDb,
+        }
+    }
+
+    /// The language this column's text is written in.
+    pub fn language(self) -> Language {
+        match self {
+            Engine::MongoDb | Engine::MongoDbVersionUnknown => Language::Mongo,
+            other => Language::Sql(other.dialect()),
+        }
+    }
+
     /// The dialect the core reads and writes this engine's SQL in today.
     pub fn dialect(self) -> Dialect {
         match self {
@@ -143,6 +193,7 @@ impl Engine {
             Engine::MySqlIgnoreSpace => Dialect::MySql(MySqlMode { ignore_space: true, ..MySqlMode::default() }),
             Engine::Sqlite | Engine::SqliteVersionUnknown => Dialect::Sqlite,
             Engine::SqlServer | Engine::SqlServerVersionUnknown => Dialect::Mssql,
+            Engine::MongoDb | Engine::MongoDbVersionUnknown => panic!("{self:?} is not an SQL engine"),
         }
     }
 }
@@ -176,10 +227,34 @@ pub fn named<I>(table: &'static str, cases: &[Case<I>]) -> Vec<Named> {
         .collect()
 }
 
+/// [`named`] for an SQL-dialect-only table.
+pub fn named_sql<I>(table: &'static str, cases: &[Case<I>]) -> Vec<Named> {
+    cases
+        .iter()
+        .map(|c| Named {
+            table,
+            case: c.name,
+            engines: c.expect.iter().map(|(e, _)| *e).collect(),
+            required: SQL_ENGINES.to_vec(),
+        })
+        .collect()
+}
+
 /// [`named`] for a table of texts that the dollar-quote reading changes: a text with a `$` must
 /// also answer for [`Engine::MySqlDollarNotKnown`].
 pub fn named_text(table: &'static str, cases: &[Case<&'static str>]) -> Vec<Named> {
     let mut out = named(table, cases);
+    for (n, c) in out.iter_mut().zip(cases) {
+        if c.input.contains('$') {
+            n.required.push(Engine::MySqlDollarNotKnown);
+        }
+    }
+    out
+}
+
+/// [`named_sql`] for a table of SQL texts that the dollar-quote reading changes.
+pub fn named_sql_text(table: &'static str, cases: &[Case<&'static str>]) -> Vec<Named> {
+    let mut out = named_sql(table, cases);
     for (n, c) in out.iter_mut().zip(cases) {
         if c.input.contains('$') {
             n.required.push(Engine::MySqlDollarNotKnown);
@@ -194,6 +269,15 @@ pub fn named_versioned<I>(table: &'static str, cases: &[Case<I>]) -> Vec<Named> 
     let mut out = named(table, cases);
     for n in &mut out {
         n.required.extend(UNKNOWN_VERSION);
+    }
+    out
+}
+
+/// [`named_sql`] for a table of SQL-dialect-only rules asked of a session's facts.
+pub fn named_sql_versioned<I>(table: &'static str, cases: &[Case<I>]) -> Vec<Named> {
+    let mut out = named_sql(table, cases);
+    for n in &mut out {
+        n.required.extend(SQL_UNKNOWN_VERSION);
     }
     out
 }
@@ -229,14 +313,29 @@ pub fn run<I>(table: &'static str, cases: &[Case<I>], f: impl Fn(Engine, &I) -> 
     check(table, cases, &named(table, cases), f);
 }
 
+/// [`run`] for an SQL-dialect-only table.
+pub fn run_sql<I>(table: &'static str, cases: &[Case<I>], f: impl Fn(Engine, &I) -> String) {
+    check(table, cases, &named_sql(table, cases), f);
+}
+
 /// [`run`] for a table of texts whose expectations [`named_text`] reads.
 pub fn run_text(table: &'static str, cases: &[Case<&'static str>], f: impl Fn(Engine, &&'static str) -> String) {
     check(table, cases, &named_text(table, cases), f);
 }
 
+/// [`run_sql`] for a table of SQL texts whose expectations [`named_sql_text`] reads.
+pub fn run_sql_text(table: &'static str, cases: &[Case<&'static str>], f: impl Fn(Engine, &&'static str) -> String) {
+    check(table, cases, &named_sql_text(table, cases), f);
+}
+
 /// [`run`] for a table of rules whose expectations [`named_versioned`] reads.
 pub fn run_versioned<I>(table: &'static str, cases: &[Case<I>], f: impl Fn(Engine, &I) -> String) {
     check(table, cases, &named_versioned(table, cases), f);
+}
+
+/// [`run_sql`] for a table of SQL-dialect-only rules whose expectations [`named_sql_versioned`] reads.
+pub fn run_sql_versioned<I>(table: &'static str, cases: &[Case<I>], f: impl Fn(Engine, &I) -> String) {
+    check(table, cases, &named_sql_versioned(table, cases), f);
 }
 
 /// Every difference of `cases` from what `f` gives, and every gap of `named`, or nothing.
@@ -275,17 +374,17 @@ fn classifier_cases_on_every_engine() {
 
 #[test]
 fn function_verdicts_per_context() {
-    run("function verdicts", &context::cases(), context::verdicts);
+    run_sql("function verdicts", &context::cases(), context::verdicts);
 }
 
 #[test]
 fn quoting_cases_on_every_engine() {
-    run("quoting", &text::quoting_cases(), text::quoting);
+    run_sql("quoting", &text::quoting_cases(), text::quoting);
 }
 
 #[test]
 fn split_cases_on_every_engine() {
-    run_text("split", &text::split_cases(), text::split);
+    run_sql_text("split", &text::split_cases(), text::split);
 }
 
 #[test]
@@ -295,37 +394,37 @@ fn error_offset_cases_on_every_engine() {
 
 #[test]
 fn filter_render_cases_on_every_engine() {
-    run("filter render", &filter::render_cases(), filter::render);
+    run_sql("filter render", &filter::render_cases(), filter::render);
 }
 
 #[test]
 fn compares_cases_on_every_engine() {
-    run("compares", &filter::compares_cases(), filter::compares);
+    run_sql("compares", &filter::compares_cases(), filter::compares);
 }
 
 #[test]
 fn group_count_cases_on_every_engine() {
-    run("group count", &filter::group_count_cases(), filter::group_count);
+    run_sql("group count", &filter::group_count_cases(), filter::group_count);
 }
 
 #[test]
 fn filter_read_cases_on_every_engine() {
-    run("filter read", &filter::read_cases(), filter::read);
+    run_sql("filter read", &filter::read_cases(), filter::read);
 }
 
 #[test]
 fn filter_check_cases_on_every_engine() {
-    run("filter check", &filter::check_cases(), filter::check);
+    run_sql("filter check", &filter::check_cases(), filter::check);
 }
 
 #[test]
 fn sort_rules_on_every_engine() {
-    run("sort rules", &sort::sort_cases(), sort::sort);
+    run_sql("sort rules", &sort::sort_cases(), sort::sort);
 }
 
 #[test]
 fn bare_calls_on_every_engine() {
-    run("bare calls", &sort::bare_call_cases(), sort::bare_call);
+    run_sql("bare calls", &sort::bare_call_cases(), sort::bare_call);
 }
 
 #[test]
@@ -336,22 +435,22 @@ fn every_quoted_filter_reads_back_as_the_same_condition() {
 
 #[test]
 fn edit_input_cases_on_every_engine() {
-    run("edit input", &values::input_cases(), values::input);
+    run_sql("edit input", &values::input_cases(), values::input);
 }
 
 #[test]
 fn sql_cells_cases_on_every_engine() {
-    run("sql cells", &values::cells_cases(), values::cells);
+    run_sql("sql cells", &values::cells_cases(), values::cells);
 }
 
 #[test]
 fn sql_literal_cases_on_every_engine() {
-    run_versioned("sql literal", &values::literal_cases(), values::literal);
+    run_sql_versioned("sql literal", &values::literal_cases(), values::literal);
 }
 
 #[test]
 fn keyset_chunk_sql_on_every_engine() {
-    run("keyset chunk", &export::keyset_cases(), export::keyset);
+    run_sql("keyset chunk", &export::keyset_cases(), export::keyset);
 }
 
 #[test]
@@ -376,7 +475,7 @@ fn duplicates_choice_on_every_engine() {
 
 #[test]
 fn plan_cases_on_every_engine() {
-    run("plan", &plan::plan_cases(), plan::plan);
+    run_sql("plan", &plan::plan_cases(), plan::plan);
 }
 
 #[test]
@@ -418,14 +517,19 @@ fn read_only_open_on_every_engine() {
 /// The engines of [`ENGINES`] are every engine of the registry, each once, in its order: a
 /// table that names each of [`ENGINES`] names every engine.
 fn engines_are_the_registrys() {
-    use datarig_core::engine::EngineId;
-    assert_eq!(ENGINES.map(|e| e.dialect().engine()), EngineId::ALL);
+    assert_eq!(ENGINES.map(Engine::engine), EngineId::ALL);
 }
 
 #[test]
 fn catalogue_rules_on_every_engine() {
     engines_are_the_registrys();
     run("catalogue rules", &catalogue::catalogue_cases(), catalogue::result_tables);
+}
+
+#[test]
+fn object_terms_on_every_engine() {
+    engines_are_the_registrys();
+    run("object terms", &catalogue::object_terms_cases(), catalogue::object_terms);
 }
 
 #[test]
@@ -480,32 +584,33 @@ fn preset_settings_on_every_engine() {
 fn every_case_names_every_engine() {
     let all: Vec<Named> = [
         named_text("classifier", &risk::classifier_cases()),
-        named("function verdicts", &context::cases()),
-        named("quoting", &text::quoting_cases()),
-        named_text("split", &text::split_cases()),
+        named_sql("function verdicts", &context::cases()),
+        named_sql("quoting", &text::quoting_cases()),
+        named_sql_text("split", &text::split_cases()),
         named("error position", &text::error_offset_cases()),
-        named("filter render", &filter::render_cases()),
-        named("compares", &filter::compares_cases()),
-        named("group count", &filter::group_count_cases()),
-        named("filter read", &filter::read_cases()),
-        named("filter check", &filter::check_cases()),
-        named("sort rules", &sort::sort_cases()),
-        named("bare calls", &sort::bare_call_cases()),
-        named("edit input", &values::input_cases()),
-        named("sql cells", &values::cells_cases()),
-        named_versioned("sql literal", &values::literal_cases()),
-        named("keyset chunk", &export::keyset_cases()),
+        named_sql("filter render", &filter::render_cases()),
+        named_sql("compares", &filter::compares_cases()),
+        named_sql("group count", &filter::group_count_cases()),
+        named_sql("filter read", &filter::read_cases()),
+        named_sql("filter check", &filter::check_cases()),
+        named_sql("sort rules", &sort::sort_cases()),
+        named_sql("bare calls", &sort::bare_call_cases()),
+        named_sql("edit input", &values::input_cases()),
+        named_sql("sql cells", &values::cells_cases()),
+        named_sql_versioned("sql literal", &values::literal_cases()),
+        named_sql("keyset chunk", &export::keyset_cases()),
         named("tx step", &tx::cases()),
         named("tx statement", &tx::statement_cases()),
         named_versioned("session rules", &session::cases()),
         named("read-only open", &read_only::cases()),
-        named("plan", &plan::plan_cases()),
+        named_sql("plan", &plan::plan_cases()),
         named_versioned("plan format", &plan::plan_format_cases()),
         named("monitor routes", &monitor::route_cases()),
         named("monitor actions", &monitor::acts_cases()),
         named("monitor terms", &monitor::term_cases()),
         named_versioned("row lock waits", &monitor::row_lock_wait_cases()),
         named("catalogue rules", &catalogue::catalogue_cases()),
+        named("object terms", &catalogue::object_terms_cases()),
         named("links", &catalogue::links_cases()),
         named("ddl rules", &catalogue::ddl_cases()),
         named("hierarchy", &catalogue::hierarchy_cases()),
@@ -525,7 +630,13 @@ fn every_case_names_every_engine() {
         Case {
             name: "no MariaDB",
             input: (),
-            expect: &[(Engine::Pg, ""), (Engine::MySql, ""), (Engine::Sqlite, ""), (Engine::SqlServer, "")],
+            expect: &[
+                (Engine::Pg, ""),
+                (Engine::MySql, ""),
+                (Engine::Sqlite, ""),
+                (Engine::SqlServer, ""),
+                (Engine::MongoDb, ""),
+            ],
         },
         Case {
             name: "MySQL twice",
@@ -537,6 +648,7 @@ fn every_case_names_every_engine() {
                 (Engine::MariaDb, ""),
                 (Engine::Sqlite, ""),
                 (Engine::SqlServer, ""),
+                (Engine::MongoDb, ""),
             ],
         },
         Case { name: "only a mode", input: (), expect: &[(Engine::MySqlAnsiQuotes, "")] },
@@ -551,6 +663,7 @@ fn every_case_names_every_engine() {
             "partial: case `only a mode` has no expectation for MariaDb",
             "partial: case `only a mode` has no expectation for Sqlite",
             "partial: case `only a mode` has no expectation for SqlServer",
+            "partial: case `only a mode` has no expectation for MongoDb",
         ]
     );
     // A text with a `$` answers for a session that does not know the dollar reading too.
@@ -563,6 +676,7 @@ fn every_case_names_every_engine() {
             (Engine::MariaDb, ""),
             (Engine::Sqlite, ""),
             (Engine::SqlServer, ""),
+            (Engine::MongoDb, ""),
         ],
     }];
     assert_eq!(
@@ -580,6 +694,7 @@ fn every_case_names_every_engine() {
             (Engine::MariaDb, ""),
             (Engine::Sqlite, ""),
             (Engine::SqlServer, ""),
+            (Engine::MongoDb, ""),
             (Engine::PgVersionUnknown, ""),
         ],
     }];
@@ -592,6 +707,7 @@ fn every_case_names_every_engine() {
             "versioned: case `known only` has no expectation for MariaDbVersionsDisagree",
             "versioned: case `known only` has no expectation for SqliteVersionUnknown",
             "versioned: case `known only` has no expectation for SqlServerVersionUnknown",
+            "versioned: case `known only` has no expectation for MongoDbVersionUnknown",
         ]
     );
     assert!(gaps(&named("versioned", &versioned)).is_empty(), "only the tables of rules ask for it");
@@ -605,6 +721,7 @@ fn every_case_names_every_engine() {
                 (Engine::MariaDb, ""),
                 (Engine::Sqlite, ""),
                 (Engine::SqlServer, ""),
+                (Engine::MongoDb, ""),
             ],
         },
         Case {
@@ -616,6 +733,7 @@ fn every_case_names_every_engine() {
                 (Engine::MariaDb, ""),
                 (Engine::Sqlite, ""),
                 (Engine::SqlServer, ""),
+                (Engine::MongoDb, ""),
             ],
         },
     ];
@@ -628,7 +746,6 @@ fn every_case_names_every_engine() {
 #[test]
 fn value_rules_on_every_engine() {
     use datarig_core::driver::{ArrayElement, ValueKind};
-    use datarig_core::engine::EngineId;
     let kinds = [
         ValueKind::Text,
         ValueKind::Integer,
@@ -651,7 +768,7 @@ fn value_rules_on_every_engine() {
         let (zoned, prefix): (&[ValueKind], &str) = match id {
             EngineId::Postgres => (&[], "\\x"),
             EngineId::MySql | EngineId::MariaDb => (&[ValueKind::TimestampTz], "0x"),
-            EngineId::Sqlite | EngineId::SqlServer => (&[], "0x"),
+            EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => (&[], "0x"),
         };
         for kind in kinds {
             assert_eq!(values.shown_in_session_zone(kind), zoned.contains(&kind), "{id:?} {kind:?}");
@@ -665,8 +782,7 @@ fn value_rules_on_every_engine() {
 #[test]
 fn value_rules_write_sql_on_every_engine() {
     use datarig_core::driver::{ReadIn, SessionValues, ValueKind};
-    use datarig_core::engine::EngineId;
-    use datarig_core::export::{Kind, SqlColumn};
+    use datarig_core::export::{Kind, NotWhole, Refused, SqlColumn};
     // A value of a kind, then its literal on PostgreSQL, on the MySQL family, on SQLite and on
     // SQL Server.
     let literals: &[(Kind, Option<&str>, [&str; 4])] = &[
@@ -723,12 +839,21 @@ fn value_rules_write_sql_on_every_engine() {
     let read_in = ReadIn::Values(SessionValues { time_zone: "+02:00".into(), charset: "utf8mb4".into() });
     for id in EngineId::ALL {
         let values = id.spec().values;
+        if *id == EngineId::MongoDb {
+            assert_eq!(
+                values.sql_cells(&columns, &read_in, None),
+                Err(Refused { column: "t".into(), why: NotWhole::ReadElsewhere })
+            );
+            assert_eq!([values.insert_overriding(true), values.insert_overriding(false)], ["", ""]);
+            continue;
+        }
         // PostgreSQL, the MySQL family, SQLite, SQL Server.
         let column = match id {
             EngineId::Postgres => 0,
             EngineId::MySql | EngineId::MariaDb => 1,
             EngineId::Sqlite => 2,
             EngineId::SqlServer => 3,
+            EngineId::MongoDb => unreachable!(),
         };
         let pg = column == 0;
         for (kind, v, want) in literals {
@@ -809,7 +934,7 @@ fn sql_cells_and_keyset_chunks_under_other_mysql_modes() {
 #[test]
 fn export_rules_on_every_engine() {
     use datarig_core::driver::{ArrayElement, ColumnMeta, SessionValues, ValueKind};
-    use datarig_core::engine::{EngineId, Fact};
+    use datarig_core::engine::{Fact, Why};
     use datarig_core::export::Kind;
     // Type name, kind, then PostgreSQL's answer and the MySQL family's without and with text
     // read whole.
@@ -859,6 +984,10 @@ fn export_rules_on_every_engine() {
     let sqlite_text_in_a_number_key = (s(&["k"]), s(&["'abc'"]), vec![Kind::Number]);
     let sqlite_text_in_a_bytes_key = (s(&["b"]), s(&["'5'"]), vec![Kind::Bytes]);
     for id in EngineId::ALL {
+        if *id == EngineId::MongoDb {
+            assert!(matches!(id.spec().export, Fact::No(Why::NotBuilt)));
+            continue;
+        }
         let rules = match (id, &id.spec().export) {
             (_, Fact::Known(rules)) => *rules,
             (_, Fact::No(why) | Fact::Unknown(why)) => panic!("{id:?}: tables are read for an export, not {why:?}"),
@@ -938,7 +1067,7 @@ fn export_rules_on_every_engine() {
         let pg = match id {
             EngineId::Postgres => true,
             EngineId::MySql | EngineId::MariaDb => false,
-            EngineId::Sqlite | EngineId::SqlServer => unreachable!("answered above"),
+            EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => unreachable!("answered above"),
         };
         for (type_name, kind, pg_kind, off, on) in keys {
             let c = ColumnMeta::new("c".into(), type_name.to_string(), *kind, None);
@@ -974,7 +1103,7 @@ fn export_rules_on_every_engine() {
 #[test]
 fn edit_rules_on_every_engine() {
     use datarig_core::engine::{
-        EngineFacts, EngineId, Fact, MssqlFacts, MyFacts, PgFacts, ServerFacts, SqliteFacts, Topology, Version, Why,
+        EngineFacts, Fact, MongoFacts, MssqlFacts, MyFacts, PgFacts, ServerFacts, SqliteFacts, Topology, Version, Why,
     };
     let facts = |id: EngineId, v: Version, version: Fact<Version>| ServerFacts {
         version,
@@ -987,6 +1116,7 @@ fn edit_rules_on_every_engine() {
             EngineId::MariaDb => EngineFacts::MariaDb(MyFacts::new(v, id)),
             EngineId::Sqlite => EngineFacts::Sqlite(SqliteFacts::default()),
             EngineId::SqlServer => EngineFacts::SqlServer(MssqlFacts::default()),
+            EngineId::MongoDb => EngineFacts::MongoDb(MongoFacts::default()),
         },
     };
     let mysql = "Known(MySql(MySqlEdit { nowait: true }))";
@@ -1002,6 +1132,7 @@ fn edit_rules_on_every_engine() {
             EngineId::MariaDb => &[((10, 6, 0), "Known(MariaDb)"), ((11, 4, 13), "Known(MariaDb)")],
             EngineId::Sqlite => &[((3, 46, 0), "Known(Sqlite)")],
             EngineId::SqlServer => &[((14, 0, 1000), "Known(Mssql)"), ((16, 0, 4135), "Known(Mssql)")],
+            EngineId::MongoDb => &[((8, 0, 0), "No(NotBuilt)")],
         };
         for &((major, minor, patch), want) in servers {
             let v = Version::new(major, minor, patch);

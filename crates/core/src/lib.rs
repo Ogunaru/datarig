@@ -47,6 +47,7 @@ pub mod filter_history;
 pub mod fsutil;
 pub mod local_time;
 pub mod migrate;
+pub mod mongo;
 pub mod monitor;
 pub mod panics;
 pub mod paths;

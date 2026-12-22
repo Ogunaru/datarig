@@ -191,6 +191,18 @@ impl TableRef {
     pub fn query(&self, d: Dialect) -> String {
         format!("SELECT * FROM {}.{}", d.force_quote_ident(&self.schema), d.force_quote_ident(&self.name))
     }
+
+    /// The query that reads it in `lang`: SQL `SELECT *` for SQL engines, or a JSON `find`
+    /// command for MongoDB.
+    pub fn query_in(&self, lang: datarig_core::sql::dialect::Language) -> String {
+        match lang {
+            datarig_core::sql::dialect::Language::Sql(d) => self.query(d),
+            datarig_core::sql::dialect::Language::Mongo => {
+                let coll = serde_json::to_string(&self.name).unwrap_or_else(|_| format!("\"{}\"", self.name));
+                format!("{{\"find\": {coll}, \"limit\": 50}}")
+            }
+        }
+    }
 }
 
 /// How a tab lays out its panes: a query tab's results pane below the editor (its share of the

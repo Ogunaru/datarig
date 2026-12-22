@@ -88,6 +88,8 @@ pub struct FormFields {
     pub statement_cache: bool,
     /// The server's public key file and key retrieval.
     pub server_key: bool,
+    /// The Startup SQL preset and statements fields.
+    pub startup_sql: bool,
 }
 
 /// How an engine's text is read on a server.
@@ -567,6 +569,18 @@ pub trait CatalogueRules: Sync {
     /// Whether a result names the tables its columns come from only for a statement that reads
     /// one table (SQL Server); else for each column of any statement.
     fn origins_of_one_table_only(&self) -> bool;
+
+    /// What the explorer calls the primary relation group (`Tables` or `Collections`).
+    fn object_terms(&self) -> ObjectTerms;
+}
+
+/// What the explorer calls the primary relation group ([`CatalogueRules::object_terms`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObjectTerms {
+    /// Relational tables (`Tables`).
+    Tables,
+    /// Document collections (`Collections`).
+    Collections,
 }
 
 /// How a result names the table its columns come from ([`CatalogueRules::result_tables`]).

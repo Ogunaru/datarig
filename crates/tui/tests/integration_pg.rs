@@ -550,7 +550,10 @@ async fn two_profiles_on_one_database_route_tables_to_their_own_tab() {
     let users = |app: &App| {
         app.explorer_rows().into_iter().find(|r| match r.kind {
             RowKind::Node(id, n) => {
-                id == idb && app.conns.get(id).is_some_and(|c| c.tree.label(n, &app.i18n).0 == "users")
+                id == idb
+                    && app.conns.get(id).is_some_and(|c| {
+                        c.tree.label(n, &app.i18n, datarig_core::engine::ObjectTerms::Tables).0 == "users"
+                    })
             }
             _ => false,
         })

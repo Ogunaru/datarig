@@ -582,8 +582,7 @@ fn reported_dialect(greeting: (u16, u16, u16), line: &str) -> Dialect {
     };
     let report = crate::engine::judge(&g, Some(mysql_async::Value::Bytes(line.as_bytes().to_vec()))).expect("a line");
     let facts = crate::engine::facts(&g, &report, Some(true));
-    let datarig_core::sql::dialect::Language::Sql(d) = crate::engine::derive(&facts, &Tracked::utf8()).language;
-    d
+    crate::engine::derive(&facts, &Tracked::utf8()).language.sql_dialect().expect("SQL")
 }
 
 /// On a session whose two reports disagree on whether the server reads dollar quotes (a MySQL

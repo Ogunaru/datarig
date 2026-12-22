@@ -12,9 +12,9 @@
 use super::{
     CancelRules, CatalogueRules, CountInTx, DdlOfIndex, DdlRules, DdlToConsole, EditRules, EngineFacts, EngineId,
     EngineSpec, ExportRules, Fact, FilterCalls, FilterShape, FilterSql, FilterSyntax, FormFields, GroupParts,
-    InputRules, Like, NameMatch, NullSafe, OpenVerdict, PlanRules, PresetSettings, READ_ONLY_NOT_PROVEN, ReadOnlyProof,
-    ResultTables, RiskRules, RoutinesShownTo, ServerFacts, SessionRules, SortRules, Support, TextRules, Transport,
-    TxRules, TxStatement, TxVerdict, TypedName, ValueRules, Why,
+    InputRules, Like, NameMatch, NullSafe, ObjectTerms, OpenVerdict, PlanRules, PresetSettings, READ_ONLY_NOT_PROVEN,
+    ReadOnlyProof, ResultTables, RiskRules, RoutinesShownTo, ServerFacts, SessionRules, SortRules, Support, TextRules,
+    Transport, TxRules, TxStatement, TxVerdict, TypedName, ValueRules, Why,
 };
 use crate::driver::{
     ColumnMeta, EditFormat, ExplainFormat, Hierarchy, ReadIn, ServerMessage, SessionRole, SessionValues, StorageClass,
@@ -69,7 +69,7 @@ pub static SPEC: EngineSpec = EngineSpec {
 
 /// The engine-only fields of the profile form: none (TDS has no statement cache of the client's
 /// and no server key to pin).
-const MSSQL_FORM: FormFields = FormFields { statement_cache: false, server_key: false };
+const MSSQL_FORM: FormFields = FormFields { statement_cache: false, server_key: false, startup_sql: true };
 
 /// Which plan format SQL Server gives: the XML showplan on every version the driver works with
 /// (2017 on), known or not, and on Azure SQL Database and Managed Instance. Measured with
@@ -81,9 +81,11 @@ impl PlanRules for MssqlPlan {
         match &f.detail {
             EngineFacts::SqlServer(_) => Fact::Known(ExplainFormat::MssqlShowplanXml),
             // Never the facts of a SQL Server session.
-            EngineFacts::Postgres(_) | EngineFacts::MySql(_) | EngineFacts::MariaDb(_) | EngineFacts::Sqlite(_) => {
-                Fact::Unknown(Why::EnginesDisagree)
-            }
+            EngineFacts::Postgres(_)
+            | EngineFacts::MySql(_)
+            | EngineFacts::MariaDb(_)
+            | EngineFacts::Sqlite(_)
+            | EngineFacts::MongoDb(_) => Fact::Unknown(Why::EnginesDisagree),
         }
     }
 
@@ -102,9 +104,11 @@ impl EditRules for MssqlEdits {
         match &f.detail {
             EngineFacts::SqlServer(_) => Fact::Known(EditFormat::Mssql),
             // Never the facts of a SQL Server session.
-            EngineFacts::Postgres(_) | EngineFacts::MySql(_) | EngineFacts::MariaDb(_) | EngineFacts::Sqlite(_) => {
-                Fact::Unknown(Why::EnginesDisagree)
-            }
+            EngineFacts::Postgres(_)
+            | EngineFacts::MySql(_)
+            | EngineFacts::MariaDb(_)
+            | EngineFacts::Sqlite(_)
+            | EngineFacts::MongoDb(_) => Fact::Unknown(Why::EnginesDisagree),
         }
     }
 
@@ -641,6 +645,11 @@ impl CatalogueRules for MssqlCatalogue {
     /// `sys.dm_exec_describe_first_result_set` in browse mode names them only then.
     fn origins_of_one_table_only(&self) -> bool {
         true
+    }
+
+    /// Relational tables.
+    fn object_terms(&self) -> ObjectTerms {
+        ObjectTerms::Tables
     }
 }
 

@@ -435,6 +435,12 @@ fn facts(e: Engine, s: &Server) -> ServerFacts {
         Engine::SqlServerVersionUnknown => {
             (unknown(Why::VersionUnknown), EngineFacts::SqlServer(MssqlFacts::default()))
         }
+        Engine::MongoDb => {
+            (Fact::Known(Version::new(8, 0, 0)), EngineFacts::MongoDb(datarig_core::engine::MongoFacts::default()))
+        }
+        Engine::MongoDbVersionUnknown => {
+            (unknown(Why::VersionUnknown), EngineFacts::MongoDb(datarig_core::engine::MongoFacts::default()))
+        }
         other => panic!("{other:?} is not a column of the plan format table"),
     };
     ServerFacts {
@@ -476,6 +482,8 @@ pub fn plan_format_cases() -> Vec<Case<Server>> {
                 (SqliteVersionUnknown, "Known(SqliteQueryPlan)"),
                 (Engine::SqlServer, "Known(MssqlShowplanXml)"),
                 (Engine::SqlServerVersionUnknown, "Known(MssqlShowplanXml)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
+                (Engine::MongoDbVersionUnknown, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -495,6 +503,8 @@ pub fn plan_format_cases() -> Vec<Case<Server>> {
                 (SqliteVersionUnknown, "Known(SqliteQueryPlan)"),
                 (Engine::SqlServer, "Known(MssqlShowplanXml)"),
                 (Engine::SqlServerVersionUnknown, "Known(MssqlShowplanXml)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
+                (Engine::MongoDbVersionUnknown, "No(NotBuilt)"),
             ],
         },
     ]

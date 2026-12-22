@@ -3,7 +3,7 @@
 //! depends on the server's version.
 
 use crate::Case;
-use crate::Engine::{self, MariaDb, MySql, Pg, Sqlite};
+use crate::Engine::{self, MariaDb, MongoDb, MySql, Pg, Sqlite};
 
 /// A question of the preset settings.
 pub enum Asked {
@@ -17,7 +17,7 @@ pub enum Asked {
 
 /// The answer of engine `e`'s preset settings to `q`.
 pub fn answer(e: Engine, q: &Asked) -> String {
-    let s = e.dialect().engine().spec().session.settings();
+    let s = e.engine().spec().session.settings();
     match q {
         Asked::Idle => format!("{:?}", s.idle),
         Asked::LockWaits => format!("{:?}", s.lock_waits),
@@ -39,6 +39,7 @@ pub fn cases() -> Vec<Case<Asked>> {
                 (MariaDb, "[\"wait_timeout\"]"),
                 (Sqlite, "[]"),
                 (Engine::SqlServer, "[]"),
+                (MongoDb, "[]"),
             ],
         },
         Case {
@@ -50,6 +51,7 @@ pub fn cases() -> Vec<Case<Asked>> {
                 (MariaDb, MY_WAITS),
                 (Sqlite, "[]"),
                 (Engine::SqlServer, "[(\"lock_timeout\", 0..2)]"),
+                (MongoDb, "[]"),
             ],
         },
         Case {
@@ -61,6 +63,7 @@ pub fn cases() -> Vec<Case<Asked>> {
                 (MariaDb, "Unknown"),
                 (Sqlite, "Unknown"),
                 (Engine::SqlServer, "Limit(0ns)"),
+                (MongoDb, "Unknown"),
             ],
         },
         Case {
@@ -72,6 +75,7 @@ pub fn cases() -> Vec<Case<Asked>> {
                 (MariaDb, "Limit(3s)"),
                 (Sqlite, "Unknown"),
                 (Engine::SqlServer, "Limit(3ms)"),
+                (MongoDb, "Unknown"),
             ],
         },
         Case {
@@ -83,6 +87,7 @@ pub fn cases() -> Vec<Case<Asked>> {
                 (MariaDb, "Unknown"),
                 (Sqlite, "Unknown"),
                 (Engine::SqlServer, "Unknown"),
+                (MongoDb, "Unknown"),
             ],
         },
         Case {
@@ -94,6 +99,7 @@ pub fn cases() -> Vec<Case<Asked>> {
                 (MariaDb, "Unknown"),
                 (Sqlite, "Unknown"),
                 (Engine::SqlServer, "Unknown"),
+                (MongoDb, "Unknown"),
             ],
         },
         Case {
@@ -105,6 +111,7 @@ pub fn cases() -> Vec<Case<Asked>> {
                 (MariaDb, "Unknown"),
                 (Sqlite, "Unknown"),
                 (Engine::SqlServer, "Limit(31536.001s)"),
+                (MongoDb, "Unknown"),
             ],
         },
     ]

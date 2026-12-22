@@ -408,5 +408,5 @@ impl App {
 /// Whether languages `a` and `b` are of the same kind of database (a MySQL sql mode may differ,
 /// and MySQL and MariaDB are one kind): as their engines' specs say.
 fn same_kind(a: Language, b: Language) -> bool {
-    a.engine().spec().preset_key == b.engine().spec().preset_key
+    a.engine().spec().family == b.engine().spec().family
 }

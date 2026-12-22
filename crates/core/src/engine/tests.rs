@@ -92,7 +92,11 @@ fn a_familys_engines_share_scheme_and_presets() {
     for &id in EngineId::ALL {
         let spec = id.spec();
         assert!(spec.family.contains(&id), "{id:?}");
-        assert!(Dbms::parse(spec.preset_key).is_some(), "{id:?}: preset {}", spec.preset_key);
+        assert!(
+            spec.preset_key.is_empty() || Dbms::parse(spec.preset_key).is_some(),
+            "{id:?}: preset {}",
+            spec.preset_key
+        );
         for &other in spec.family {
             let o = other.spec();
             assert_eq!(o.family, spec.family, "{id:?} / {other:?}");
@@ -116,7 +120,7 @@ fn url_schemes_match_the_dsn_parser() {
     }
     all.sort_unstable();
     // The schemes `dsn::parse` reads, no more and no fewer.
-    assert_eq!(all, ["mariadb", "mssql", "mysql", "postgres", "postgresql", "sqlserver"]);
+    assert_eq!(all, ["mariadb", "mongodb", "mssql", "mysql", "postgres", "postgresql", "sqlserver"]);
     assert_eq!(dsn::parse("pg://u@h/db"), Err(dsn::DsnError::Scheme));
 }
 
@@ -206,6 +210,7 @@ fn the_engine_of_facts_is_its_detail() {
     assert_eq!(facts(EngineFacts::Postgres(PgFacts::default())).engine(), EngineId::Postgres);
     assert_eq!(facts(EngineFacts::MySql(my.clone())).engine(), EngineId::MySql);
     assert_eq!(facts(EngineFacts::MariaDb(my)).engine(), EngineId::MariaDb);
+    assert_eq!(facts(EngineFacts::MongoDb(MongoFacts::default())).engine(), EngineId::MongoDb);
 }
 
 /// The facts of a server reached directly whose greeting and version line agree: `engine` at
@@ -223,6 +228,7 @@ fn agreeing(engine: EngineId, version: Version) -> ServerFacts {
             EngineId::MariaDb => EngineFacts::MariaDb(my),
             EngineId::Sqlite => EngineFacts::Sqlite(SqliteFacts::default()),
             EngineId::SqlServer => EngineFacts::SqlServer(MssqlFacts::default()),
+            EngineId::MongoDb => EngineFacts::MongoDb(MongoFacts::default()),
         },
     }
 }
@@ -268,7 +274,9 @@ fn reported(greeting: EngineId, handshake: Version, line: Option<&str>, topology
         topology,
         detail: match engine {
             EngineId::MariaDb => EngineFacts::MariaDb(my),
-            EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => EngineFacts::MySql(my),
+            EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => {
+                EngineFacts::MySql(my)
+            }
         },
     }
 }
@@ -307,7 +315,12 @@ fn dollar_quotes_follow_the_facts() {
     ];
     let greeted = |engine: EngineId, v: Version| match engine {
         EngineId::MySql if v >= Version::new(8, 1, 0) => Read,
-        EngineId::MySql | EngineId::MariaDb | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => NotRead,
+        EngineId::MySql
+        | EngineId::MariaDb
+        | EngineId::Postgres
+        | EngineId::Sqlite
+        | EngineId::SqlServer
+        | EngineId::MongoDb => NotRead,
     };
     let topologies = [
         Fact::Known(Topology::Direct),
@@ -565,14 +578,19 @@ fn duplicates_choice_on_every_engine() {
     }
 }
 
-/// Every engine of the registry writes a table's filter by its own rules: the filter group is
-/// known on each, and the rules of each answer the syntax its servers read.
+/// Every SQL engine of the registry writes a table's filter by its own rules; MongoDB says
+/// `NotBuilt` in Phase 1.
 #[test]
 fn the_filter_group_is_known_on_every_engine() {
     for &id in EngineId::ALL {
+        if id == EngineId::MongoDb {
+            assert!(matches!(id.spec().filter, Fact::No(Why::NotBuilt)), "{id:?}");
+            continue;
+        }
         let family = match id {
             EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => false,
             EngineId::MySql | EngineId::MariaDb => true,
+            EngineId::MongoDb => unreachable!(),
         };
         let Fact::Known(rules) = id.spec().filter else { panic!("{id:?}: a table's filter is written there") };
         let syntax = rules.syntax();
@@ -651,7 +669,8 @@ fn the_plan_group_answers_every_facts_shape() {
 }
 
 /// Before a server said what it is, each engine's plan is asked in the format a server of that
-/// engine gives on a version the app supports: MariaDB's JSON on MariaDB, never MySQL's tree.
+/// engine gives on a version the app supports: MariaDB's JSON on MariaDB, never MySQL's tree;
+/// `None` on MongoDB where plans are not built yet.
 #[test]
 fn the_plan_before_facts_is_the_engines_own() {
     let supported = |e: EngineId| match e {
@@ -660,8 +679,14 @@ fn the_plan_before_facts_is_the_engines_own() {
         EngineId::MariaDb => Version::new(11, 4, 5),
         EngineId::Sqlite => Version::new(3, 46, 0),
         EngineId::SqlServer => Version::new(16, 0, 0),
+        EngineId::MongoDb => Version::new(8, 0, 0),
     };
     for &e in EngineId::ALL {
+        if e == EngineId::MongoDb {
+            assert_eq!(plan_of(&agreeing(e, supported(e))), Fact::No(Why::NotBuilt));
+            assert_eq!(plan_before_facts(e), None);
+            continue;
+        }
         let Fact::Known(format) = plan_of(&agreeing(e, supported(e))) else { panic!("{e:?} gives a plan") };
         assert_eq!(plan_before_facts(e), Some(format), "{e:?}");
     }
@@ -734,6 +759,7 @@ fn said_words_are_the_greetings_engines() {
         detail,
     };
     assert_eq!(said_words(&facts(EngineFacts::Postgres(PgFacts::default()))), None);
+    assert_eq!(said_words(&facts(EngineFacts::MongoDb(MongoFacts::default()))), None);
     let mysql = MyFacts::new(Version::new(8, 4, 6), EngineId::MySql);
     let edits = EditFormat::MySql(crate::driver::MySqlEdit { nowait: true });
     let tree_and_edits = Some((Some(ExplainFormat::MySqlTree), Some(edits)));

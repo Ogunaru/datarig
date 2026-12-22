@@ -870,11 +870,11 @@ impl Dialect {
     }
 }
 
-/// The language of an editor's text: SQL of some dialect (other kinds of consoles may join
-/// it later).
+/// The language of an editor's text: SQL of some dialect, or MongoDB JSON command documents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Language {
     Sql(Dialect),
+    Mongo,
 }
 
 impl Default for Language {
@@ -890,6 +890,7 @@ impl Language {
     pub fn engine(self) -> EngineId {
         match self {
             Self::Sql(d) => d.engine(),
+            Self::Mongo => EngineId::MongoDb,
         }
     }
 
@@ -897,6 +898,7 @@ impl Language {
     pub fn sql_dialect(self) -> Option<Dialect> {
         match self {
             Self::Sql(d) => Some(d),
+            Self::Mongo => None,
         }
     }
 }

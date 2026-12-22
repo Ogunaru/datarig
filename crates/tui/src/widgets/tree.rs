@@ -1119,7 +1119,7 @@ impl Tree {
     }
 
     /// The text of `node` and its style.
-    pub fn label(&self, node: Node, i18n: &I18n) -> (String, Style) {
+    pub fn label(&self, node: Node, i18n: &I18n, terms: datarig_core::engine::ObjectTerms) -> (String, Style) {
         let th = theme::cur();
         let dim = Style::new().fg(th.fg_dim).add_modifier(Modifier::ITALIC);
         match node {
@@ -1127,7 +1127,12 @@ impl Tree {
                 (self.schemas.get(i).map(|s| s.name.clone()).unwrap_or_default(), Style::new().fg(th.fg))
             }
             Node::Group(_, g) => (
-                i18n.label(if g == Group::Tables { Label::TreeGroupTables } else { Label::TreeGroupViews }).to_string(),
+                i18n.label(match (g, terms) {
+                    (Group::Tables, datarig_core::engine::ObjectTerms::Tables) => Label::TreeGroupTables,
+                    (Group::Tables, datarig_core::engine::ObjectTerms::Collections) => Label::TreeGroupCollections,
+                    (Group::Views, _) => Label::TreeGroupViews,
+                })
+                .to_string(),
                 Style::new().fg(th.fg_muted),
             ),
             Node::Object(i, g, j) => {

@@ -2606,14 +2606,16 @@ fn disagreeing(greeting: crate::engine::EngineId) -> (Dialect, Classifier) {
     let Dialect::MySql(mode) = MY else { unreachable!() };
     let (handshake, line, d) = match greeting {
         EngineId::MySql => (Version::new(8, 4, 6), "11.4.13-MariaDB", Dialect::MySql(mode)),
-        EngineId::MariaDb | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => {
+        EngineId::MariaDb | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => {
             (Version::new(11, 4, 13), "8.4.6", Dialect::MariaDb(mode))
         }
     };
     let my = MyFacts::new(handshake, greeting);
     let detail = match greeting {
         EngineId::MySql => EngineFacts::MariaDb(my),
-        EngineId::MariaDb | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => EngineFacts::MySql(my),
+        EngineId::MariaDb | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => {
+            EngineFacts::MySql(my)
+        }
     };
     let facts = ServerFacts {
         version: Fact::Unknown(Why::EnginesDisagree),

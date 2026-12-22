@@ -140,6 +140,9 @@ pub(crate) fn cursors(text: &str) -> impl Iterator<Item = usize> + '_ {
 #[test]
 fn the_filter_dialogs_lexer_callers_never_panic() {
     for e in EngineId::ALL {
+        if e.spec().language.sql_dialect().is_none() {
+            continue;
+        }
         assert!(dialects().iter().any(|d| d.engine() == *e), "{e:?} is fed none of the texts");
     }
     let column =

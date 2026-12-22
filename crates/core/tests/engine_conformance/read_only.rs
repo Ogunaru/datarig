@@ -3,7 +3,7 @@
 //! gives today included (they are refused). No answer depends on the server's version.
 
 use crate::Case;
-use crate::Engine::{self, MariaDb, MySql, Pg, Sqlite};
+use crate::Engine::{self, MariaDb, MongoDb, MySql, Pg, Sqlite};
 use datarig_core::driver::SessionRole;
 use datarig_core::engine::ReadOnlyProof;
 
@@ -31,7 +31,7 @@ pub fn verdict(e: Engine, o: &Opening) -> String {
         Proof::Unconfirmed => ReadOnlyProof::Unconfirmed("what the server answered".to_string()),
         Proof::NotAsked => ReadOnlyProof::NotAsked,
     };
-    format!("{:?}", e.dialect().engine().spec().session.read_only_open(o.role, proof))
+    format!("{:?}", e.engine().spec().session.read_only_open(o.role, proof))
 }
 
 pub fn cases() -> Vec<Case<Opening>> {
@@ -39,7 +39,14 @@ pub fn cases() -> Vec<Case<Opening>> {
         Case {
             name: "query session, confirmed",
             input: Opening { role: SessionRole::Query, proof: Proof::Confirmed },
-            expect: &[(Pg, "Open"), (MySql, "Open"), (MariaDb, "Open"), (Sqlite, "Open"), (Engine::SqlServer, "Open")],
+            expect: &[
+                (Pg, "Open"),
+                (MySql, "Open"),
+                (MariaDb, "Open"),
+                (Sqlite, "Open"),
+                (Engine::SqlServer, "Open"),
+                (MongoDb, "Open"),
+            ],
         },
         Case {
             name: "query session, read-only per transaction",
@@ -50,6 +57,7 @@ pub fn cases() -> Vec<Case<Opening>> {
                 (MariaDb, "Refused(\"the session's read-only setting was not confirmed\")"),
                 (Sqlite, "Refused(\"the session's read-only setting was not confirmed\")"),
                 (Engine::SqlServer, "Refused(\"the session's read-only setting was not confirmed\")"),
+                (MongoDb, "Refused(\"the session's read-only setting was not confirmed\")"),
             ],
         },
         Case {
@@ -61,6 +69,7 @@ pub fn cases() -> Vec<Case<Opening>> {
                 (MariaDb, "Refused(\"what the server answered\")"),
                 (Sqlite, "Refused(\"what the server answered\")"),
                 (Engine::SqlServer, "Refused(\"what the server answered\")"),
+                (MongoDb, "Refused(\"what the server answered\")"),
             ],
         },
         Case {
@@ -72,12 +81,20 @@ pub fn cases() -> Vec<Case<Opening>> {
                 (MariaDb, "Refused(\"the session's read-only setting was not confirmed\")"),
                 (Sqlite, "Refused(\"the session's read-only setting was not confirmed\")"),
                 (Engine::SqlServer, "Refused(\"the session's read-only setting was not confirmed\")"),
+                (MongoDb, "Refused(\"the session's read-only setting was not confirmed\")"),
             ],
         },
         Case {
             name: "metadata session, confirmed",
             input: Opening { role: SessionRole::Meta, proof: Proof::Confirmed },
-            expect: &[(Pg, "Open"), (MySql, "Open"), (MariaDb, "Open"), (Sqlite, "Open"), (Engine::SqlServer, "Open")],
+            expect: &[
+                (Pg, "Open"),
+                (MySql, "Open"),
+                (MariaDb, "Open"),
+                (Sqlite, "Open"),
+                (Engine::SqlServer, "Open"),
+                (MongoDb, "Open"),
+            ],
         },
         Case {
             name: "metadata session, read-only per transaction",
@@ -88,6 +105,7 @@ pub fn cases() -> Vec<Case<Opening>> {
                 (MariaDb, "Refused(\"the session's read-only setting was not confirmed\")"),
                 (Sqlite, "Refused(\"the session's read-only setting was not confirmed\")"),
                 (Engine::SqlServer, "Refused(\"the session's read-only setting was not confirmed\")"),
+                (MongoDb, "Refused(\"the session's read-only setting was not confirmed\")"),
             ],
         },
         Case {
@@ -99,6 +117,7 @@ pub fn cases() -> Vec<Case<Opening>> {
                 (MariaDb, "OpenUnconfirmed(\"what the server answered\")"),
                 (Sqlite, "Refused(\"what the server answered\")"),
                 (Engine::SqlServer, "Refused(\"what the server answered\")"),
+                (MongoDb, "Refused(\"what the server answered\")"),
             ],
         },
         Case {
@@ -110,6 +129,7 @@ pub fn cases() -> Vec<Case<Opening>> {
                 (MariaDb, "Refused(\"the session's read-only setting was not confirmed\")"),
                 (Sqlite, "Refused(\"the session's read-only setting was not confirmed\")"),
                 (Engine::SqlServer, "Refused(\"the session's read-only setting was not confirmed\")"),
+                (MongoDb, "Refused(\"the session's read-only setting was not confirmed\")"),
             ],
         },
         Case {
@@ -121,6 +141,7 @@ pub fn cases() -> Vec<Case<Opening>> {
                 (MariaDb, "Open"),
                 (Sqlite, "Open"),
                 (Engine::SqlServer, "Refused(\"the session's read-only setting was not confirmed\")"),
+                (MongoDb, "Refused(\"the session's read-only setting was not confirmed\")"),
             ],
         },
         Case {
@@ -132,6 +153,7 @@ pub fn cases() -> Vec<Case<Opening>> {
                 (MariaDb, "Refused(\"the session's read-only setting was not confirmed\")"),
                 (Sqlite, "Refused(\"the session's read-only setting was not confirmed\")"),
                 (Engine::SqlServer, "Refused(\"the session's read-only setting was not confirmed\")"),
+                (MongoDb, "Refused(\"the session's read-only setting was not confirmed\")"),
             ],
         },
         Case {
@@ -143,6 +165,7 @@ pub fn cases() -> Vec<Case<Opening>> {
                 (MariaDb, "OpenUnconfirmed(\"what the server answered\")"),
                 (Sqlite, "Refused(\"what the server answered\")"),
                 (Engine::SqlServer, "Refused(\"the session's read-only setting was not confirmed\")"),
+                (MongoDb, "Refused(\"the session's read-only setting was not confirmed\")"),
             ],
         },
         Case {
@@ -154,6 +177,7 @@ pub fn cases() -> Vec<Case<Opening>> {
                 (MariaDb, "Refused(\"the session's read-only setting was not confirmed\")"),
                 (Sqlite, "Refused(\"the session's read-only setting was not confirmed\")"),
                 (Engine::SqlServer, "Refused(\"the session's read-only setting was not confirmed\")"),
+                (MongoDb, "Refused(\"the session's read-only setting was not confirmed\")"),
             ],
         },
     ]

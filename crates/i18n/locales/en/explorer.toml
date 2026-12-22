@@ -3,6 +3,7 @@
 # docs/architecture.md, "UI strings (i18n)".
 
 "tree.group.tables" = "Tables"
+"tree.group.collections" = "Collections"
 "tree.group.views" = "Views"
 "tree.group.procedures" = "Procedures"
 "tree.group.functions" = "Functions"

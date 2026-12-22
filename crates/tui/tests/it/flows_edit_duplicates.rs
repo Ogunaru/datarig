@@ -47,7 +47,9 @@ fn facts(line: EngineId, version: Fact<Version>, greeting: EngineId, handshake: 
     let detail = match line {
         EngineId::MariaDb => EngineFacts::MariaDb(my),
         EngineId::MySql => EngineFacts::MySql(my),
-        EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => panic!("a MySQL-family server"),
+        EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => {
+            panic!("a MySQL-family server")
+        }
     };
     Arc::new(ServerFacts {
         version,

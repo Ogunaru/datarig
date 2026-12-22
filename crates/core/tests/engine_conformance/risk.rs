@@ -3,22 +3,24 @@
 
 use crate::Engine::{MariaDb, MySql, MySqlDollarNotKnown, MySqlNoBackslashEscapes, Pg, Sqlite};
 use crate::{Case, Engine, verdict};
-use datarig_core::sql::dialect::{Dialect, Language};
+use datarig_core::sql::dialect::Language;
 use datarig_core::sql::risk::{Classifier, ReadOnlyContext};
 
 /// The class, the danger and the read-only verdict of `sql` on a session of `e` that prepared
 /// nothing.
 pub fn classify(e: Engine, sql: &&'static str) -> String {
-    classify_in(e.dialect(), sql)
+    classify_lang(e.language(), sql)
 }
 
-/// [`classify`] on a session of dialect `d`.
-pub fn classify_in(d: Dialect, sql: &str) -> String {
-    let classifier = Classifier::new(Language::Sql(d));
-    let risk = Classifier::classify_once(Language::Sql(d), sql);
+/// [`classify`] on a session of language `lang`.
+pub fn classify_lang(lang: Language, sql: &str) -> String {
+    let classifier = Classifier::new(lang);
+    let risk = Classifier::classify_once(lang, sql);
     let read_only = classifier.read_only_in(&risk, &ReadOnlyContext::default());
     format!("{:?} {:?} read-only {}", risk.class, risk.danger, verdict(&read_only))
 }
+
+const MONGO_UNPARSED: &str = "Unknown Some(Unparsed) read-only Unparsed";
 
 pub fn classifier_cases() -> Vec<Case<&'static str>> {
     vec![
@@ -32,6 +34,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MySqlDollarNotKnown, "Ddl Some(Drop) read-only Class(Ddl)"),
                 (Sqlite, "Read None read-only ok"),
                 (Engine::SqlServer, "Unknown Some(Unparsed) read-only Unparsed"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -43,6 +46,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Read None read-only ok"),
                 (Sqlite, "Read None read-only ok"),
                 (Engine::SqlServer, "Read None read-only ok"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -54,6 +58,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Read None read-only UnknownFunction(\"BIN_TO_UUID\")"),
                 (Sqlite, "Read None read-only UnknownFunction(\"BIN_TO_UUID\")"),
                 (Engine::SqlServer, "Read None read-only UnknownFunction(\"BIN_TO_UUID\")"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -65,6 +70,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Read None read-only UnknownFunction(\"ANY_VALUE\")"),
                 (Sqlite, "Read None read-only UnknownFunction(\"ANY_VALUE\")"),
                 (Engine::SqlServer, "Read None read-only UnknownFunction(\"ANY_VALUE\")"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -76,6 +82,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Maintenance None read-only Class(Maintenance)"),
                 (Sqlite, "Maintenance None read-only Class(Maintenance)"),
                 (Engine::SqlServer, "Unknown Some(Unrecognized) read-only Unrecognized"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -87,6 +94,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Read None read-only ok"),
                 (Sqlite, "Maintenance None read-only Class(Maintenance)"),
                 (Engine::SqlServer, "Unknown Some(Unrecognized) read-only Unrecognized"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -98,6 +106,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Write None read-only Class(Write)"),
                 (Sqlite, "Maintenance None read-only Class(Maintenance)"),
                 (Engine::SqlServer, "Unknown Some(Unrecognized) read-only Unrecognized"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -109,6 +118,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Unknown Some(Unrecognized) read-only Unrecognized"),
                 (Sqlite, "Maintenance None read-only Class(Maintenance)"),
                 (Engine::SqlServer, "Unknown Some(Unrecognized) read-only Unrecognized"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -120,6 +130,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Write Some(UpdateAll) read-only Class(Write)"),
                 (Sqlite, "Write Some(UpdateAll) read-only Class(Write)"),
                 (Engine::SqlServer, "Write Some(UpdateAll) read-only Class(Write)"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -131,6 +142,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Write None read-only Class(Write)"),
                 (Sqlite, "Write None read-only Class(Write)"),
                 (Engine::SqlServer, "Write None read-only Class(Write)"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -142,6 +154,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Ddl Some(Drop) read-only Class(Ddl)"),
                 (Sqlite, "Ddl Some(Drop) read-only Class(Ddl)"),
                 (Engine::SqlServer, "Ddl Some(Drop) read-only Class(Ddl)"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -153,6 +166,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Ddl Some(Truncate) read-only Class(Ddl)"),
                 (Sqlite, "Unknown Some(Unrecognized) read-only Unrecognized"),
                 (Engine::SqlServer, "Ddl Some(Truncate) read-only Class(Ddl)"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -164,6 +178,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Ddl None read-only Class(Ddl)"),
                 (Sqlite, "Ddl None read-only Class(Ddl)"),
                 (Engine::SqlServer, "Ddl None read-only Class(Ddl)"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -175,6 +190,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Write None read-only Class(Write)"),
                 (Sqlite, "Read None read-only ok"),
                 (Engine::SqlServer, "Write None read-only Class(Write)"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -186,6 +202,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Write Some(Locks) read-only Locks"),
                 (Sqlite, "Unknown Some(Unrecognized) read-only Unrecognized"),
                 (Engine::SqlServer, "Unknown Some(Unrecognized) read-only Unrecognized"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -197,6 +214,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Unknown Some(ExecutableComment) read-only ExecutableComment"),
                 (Sqlite, "Read None read-only ok"),
                 (Engine::SqlServer, "Read None read-only ok"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -208,6 +226,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Unknown Some(ExecutableComment) read-only ExecutableComment"),
                 (Sqlite, "Read None read-only ok"),
                 (Engine::SqlServer, "Read None read-only ok"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -219,6 +238,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Session Some(Setting) read-only Setting"),
                 (Sqlite, "Unknown Some(Unrecognized) read-only Unrecognized"),
                 (Engine::SqlServer, "Unknown Some(Unrecognized) read-only Unrecognized"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -230,6 +250,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Tx None read-only ok"),
                 (Sqlite, "Tx None read-only FileLock"),
                 (Engine::SqlServer, "Unknown Some(Unrecognized) read-only Unrecognized"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -241,6 +262,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Read None read-only ok"),
                 (Sqlite, "Maintenance None read-only Class(Maintenance)"),
                 (Engine::SqlServer, "Unknown Some(Unrecognized) read-only Unrecognized"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -252,6 +274,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Read None read-only ok"),
                 (Sqlite, "Read None read-only UnknownFunction(\"SLEEP\")"),
                 (Engine::SqlServer, "Read None read-only UnknownFunction(\"SLEEP\")"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -263,6 +286,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Read None read-only UnknownFunction(\"pg_read_file\")"),
                 (Sqlite, "Read None read-only UnknownFunction(\"pg_read_file\")"),
                 (Engine::SqlServer, "Read None read-only UnknownFunction(\"pg_read_file\")"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -274,6 +298,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Read None read-only UnknownFunction(\"my_function\")"),
                 (Sqlite, "Read None read-only UnknownFunction(\"my_function\")"),
                 (Engine::SqlServer, "Read None read-only UnknownFunction(\"my_function\")"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -286,6 +311,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MySqlNoBackslashEscapes, "Ddl Some(Drop) read-only Class(Ddl)"),
                 (Sqlite, "Ddl Some(Drop) read-only Class(Ddl)"),
                 (Engine::SqlServer, "Ddl Some(Drop) read-only Class(Ddl)"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -297,6 +323,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Unknown Some(Unrecognized) read-only Unrecognized"),
                 (Sqlite, "Unknown Some(Unrecognized) read-only Unrecognized"),
                 (Engine::SqlServer, "Unknown Some(Unrecognized) read-only Unrecognized"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -308,6 +335,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Write None read-only Class(Write)"),
                 (Sqlite, "Write None read-only Class(Write)"),
                 (Engine::SqlServer, "Write None read-only Class(Write)"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -319,6 +347,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Unknown Some(Unrecognized) read-only Unrecognized"),
                 (Sqlite, "Unknown Some(Unrecognized) read-only Unrecognized"),
                 (Engine::SqlServer, "Read None read-only ok"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
         Case {
@@ -330,6 +359,7 @@ pub fn classifier_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Unknown Some(Unrecognized) read-only Unrecognized"),
                 (Sqlite, "Unknown Some(Unrecognized) read-only Unrecognized"),
                 (Engine::SqlServer, "Write Some(DeleteAll) read-only Class(Write)"),
+                (Engine::MongoDb, MONGO_UNPARSED),
             ],
         },
     ]

@@ -468,7 +468,7 @@ impl App {
     /// form filled from it; anything else says what a paste does here.
     pub(super) fn paste_dsn(&mut self, text: &str) {
         let text = text.trim();
-        if datarig_core::profile::dsn::parse(text).is_err() {
+        if datarig_core::profile::dsn::parse(text).is_err() && datarig_core::profile::mongo_uri::parse(text).is_err() {
             return self.flash(Notice::new(Label::ExplorerPasteNotDsn, Level::Warning));
         }
         self.open_form(None, false);

@@ -254,7 +254,8 @@ impl App {
         if let (workspace::TabKind::Table, Some((schema, name))) = (t.kind, &t.table) {
             // Its query, not run: nothing is sent until the user asks.
             let table = super::tabs::TableRef { schema: schema.clone(), name: name.clone() };
-            let query = self.profile_language(profile).sql_dialect().map_or_else(String::new, |d| table.query(d));
+            let lang = self.profile_language(profile);
+            let query = table.query_in(lang);
             let mut tab = Tab::new(TabId(0), TabKind::Table, profile, Editor::new(&query));
             // Its own id: the next save finds what the file kept for this tab, not for another
             // tab of the same table.
@@ -264,8 +265,12 @@ impl App {
             tab.doc.table = Some(table);
             tab.doc.kept_profile = kept;
             tab.pane = pane;
-            // Its database (another database's table); its schema is the default.
-            tab.context = datarig_core::driver::SessionContext { database: t.database.clone(), schema: None };
+            // Its database (another database's table); its schema is the default (except MongoDB,
+            // where the schema holds the target database).
+            let ctx_schema = (lang == datarig_core::sql::dialect::Language::Mongo)
+                .then(|| t.schema.clone())
+                .flatten();
+            tab.context = datarig_core::driver::SessionContext { database: t.database.clone(), schema: ctx_schema };
             // The columns it hid and whether it read the invisible ones; what the file does not
             // say is its table's saved view, taken when first needed.
             tab.doc.columns = super::table_view::TabColumns { hidden: t.hidden.clone(), invisible: t.invisible };

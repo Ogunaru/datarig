@@ -8,6 +8,7 @@ members = [
     "crates/drivers/mysql",
     "crates/drivers/mssql",
     "crates/drivers/sqlite",
+    "crates/drivers/mongodb",
     "crates/ssh",
     "crates/tls",
     "crates/tui",
@@ -33,10 +34,11 @@ categories = ["command-line-utilities", "database"]
 publish = false
 
 [workspace.dependencies]
-# Internal crates (dependency direction: tui → core ← driver-postgres/driver-mysql/driver-mssql/driver-sqlite,
-# tui → ssh → core; driver-postgres/driver-mysql/driver-mssql → tls → core; tui → update → core;
+# Internal crates (dependency direction: tui → core ← driver-postgres/driver-mysql/driver-mssql/driver-sqlite/driver-mongodb,
+# tui → ssh → core; driver-postgres/driver-mysql/driver-mssql/driver-mongodb → tls → core; tui → update → core;
 # tui → i18n (the UI text; core has none), tui → export-formats → core; bench → all).
 datarig-core = { path = "crates/core" }
+datarig-driver-mongodb = { path = "crates/drivers/mongodb" }
 datarig-driver-mssql = { path = "crates/drivers/mssql" }
 datarig-driver-mysql = { path = "crates/drivers/mysql" }
 datarig-driver-postgres = { path = "crates/drivers/postgres" }
@@ -49,6 +51,8 @@ datarig-tui = { path = "crates/tui" }
 datarig-update = { path = "crates/update" }
 
 arboard = { version = "3.6", default-features = false }
+# BSON wire encoding and Extended JSON v2 for the MongoDB OP_MSG driver (`crates/drivers/mongodb`).
+bson = { version = "3.1.0", default-features = false, features = ["compat-3-0-0", "serde", "serde_json-1"] }
 # The Parquet export's byte strings: one buffer per column of a row group, sliced (parquet's own).
 bytes = "1"
 # known_hosts: hashed host names (`|1|salt|hash`, HMAC-SHA1) and their base64. Already in the
@@ -64,6 +68,8 @@ fallible-iterator = "0.2"
 # bits, the same on every build. Already in the tree through termwiz.
 fnv = "1.0.7"
 futures = "0.3"
+# DNS SRV and TXT seedlist lookup for MongoDB Atlas (`mongodb+srv://`, `crates/drivers/mongodb`).
+hickory-resolver = { version = "0.26.4", default-features = false, features = ["tokio", "system-config"] }
 hmac = "0.13"
 insta = "1.48.0"
 # Dates and times: the local time zone from the system's zone database on Linux and macOS (the
@@ -139,6 +145,8 @@ shell-words = "1.1"
 # The editor's opt-in formatter (`editor.format`); its output is checked token by token against
 # the input with datarig's own lexer before it replaces anything.
 sqlformat = "0.5"
+# SASLprep normalization for MongoDB SCRAM-SHA-256 authentication (`crates/drivers/mongodb`).
+stringprep = "0.1.5"
 syn = { version = "2.0", default-features = false, features = ["full", "parsing", "visit"] }
 # SQL Server (crates/drivers/mssql), vendored (see [patch.crates-io]): TDS 7.4 and 8.0
 # (`tds80`), TLS through the `rustls` feature, which in the vendored copy takes datarig-tls's

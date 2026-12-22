@@ -110,3 +110,27 @@ fn relative_paths_are_refused() {
         );
     }
 }
+
+#[test]
+fn mongodb_rejects_prefer_and_handles_modes() {
+    let mg = Scheme::MongoDb;
+    assert_eq!(TlsMode::parse(mg, "disable"), Some(TlsMode::Disable));
+    assert_eq!(TlsMode::parse(mg, "prefer"), None, "MongoDB speaks TLS from byte 0; never allow prefer");
+    assert_eq!(TlsMode::parse(mg, "require"), Some(TlsMode::Require));
+    assert_eq!(TlsMode::parse(mg, "verify-ca"), Some(TlsMode::VerifyCa));
+    assert_eq!(TlsMode::parse(mg, "verify-full"), Some(TlsMode::VerifyFull));
+    assert_eq!(TlsMode::parse(mg, "REQUIRED"), None);
+
+    assert_eq!(mode(mg, ""), Ok(TlsMode::Disable));
+    assert_eq!(mode(mg, "disable"), Ok(TlsMode::Disable));
+    assert_eq!(mode(mg, "prefer"), Err(TlsProblem::UnknownMode("prefer".into())));
+    assert_eq!(mode(mg, "require"), Ok(TlsMode::Require));
+    assert_eq!(mode(mg, "verify-ca"), Err(TlsProblem::NeedsCaFile));
+    assert_eq!(mode(mg, "verify-full"), Ok(TlsMode::VerifyFull));
+
+    let ca = Some("/etc/db/ca.pem");
+    let s = TlsSettings::new(mg, "require", [ca, None, None], false).unwrap();
+    assert_eq!((s.mode, s.ca_file.as_deref()), (TlsMode::VerifyCa, ca));
+    let s = TlsSettings::new(mg, "verify-ca", [ca, None, None], false).unwrap();
+    assert_eq!((s.mode, s.ca_file.as_deref()), (TlsMode::VerifyCa, ca));
+}

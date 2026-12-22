@@ -21,6 +21,7 @@ use datarig_core::policy::{self, CommitRule, Confirm, Environment, EnvironmentId
 use datarig_core::profile::color::{self, ProfileColor};
 use datarig_core::profile::dsn::{self, Dsn, DsnError, Scheme};
 use datarig_core::profile::file::{self, PathProblem};
+use datarig_core::profile::mongo_uri;
 use datarig_core::profile::session::{self, Dbms, SessionPreset, SessionPresetId, SessionRef};
 use datarig_core::profile::ssh::{SshAuth, SshSettings};
 use datarig_core::profile::tunnel::{self, TunnelId, TunnelPreset};
@@ -34,12 +35,13 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 /// The drivers the form lists, in order: `(driver name, display name)`. Only the ones the
 /// app has a driver for can be picked; the others are shown as not yet supported.
-pub const DRIVERS: [(&str, &str); 7] = [
+pub const DRIVERS: [(&str, &str); 8] = [
     ("postgres", "PostgreSQL"),
     ("mysql", "MySQL"),
     (crate::drivers::MARIADB_FORM_KEY, "MariaDB"),
     ("sqlite", "SQLite"),
     ("sqlserver", "SQL Server"),
+    ("mongodb", "MongoDB"),
     ("redis", "Redis"),
     ("elasticsearch", "Elasticsearch"),
 ];
@@ -641,6 +643,22 @@ pub enum FormOutcome {
     Choose(Field),
 }
 
+/// MongoDB URI parts that the single-host form fields do not represent directly:
+/// `mongodb+srv://`, additional seedlist hosts beyond the first, and query parameters
+/// (`authSource`, `replicaSet`, `directConnection`, `loadBalanced`, `tls`, `ssl`, etc.).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct MongoUriExtras {
+    srv: bool,
+    extra_hosts: Vec<mongo_uri::MongoHost>,
+    params: Vec<(String, String)>,
+}
+
+impl MongoUriExtras {
+    fn is_empty(&self) -> bool {
+        !self.srv && self.extra_hosts.is_empty() && self.params.is_empty()
+    }
+}
+
 pub struct ProfileForm {
     /// A profile, or a tunnel preset.
     pub kind: FormKind,
@@ -658,6 +676,9 @@ pub struct ProfileForm {
     pub password: TextInput,
     pub database: TextInput,
     pub dsn: TextInput,
+    /// MongoDB URI extras (`mongodb+srv://`, additional hosts, query parameters) preserved
+    /// across field edits and saved in `ConnectionConfig::dsn`.
+    mongo_uri: MongoUriExtras,
     /// The database file of a file engine (SQLite).
     pub path: TextInput,
     /// The TLS mode, an index into [`TlsMode::ALL`].
@@ -806,6 +827,7 @@ pub struct ProfileForm {
 #[derive(Clone, PartialEq, Eq)]
 struct FormValues {
     texts: Vec<String>,
+    mongo_uri: MongoUriExtras,
     sslmode: usize,
     unknown_sslmode: Option<String>,
     sslmode_picked: bool,
@@ -881,6 +903,7 @@ impl ProfileForm {
         ];
         FormValues {
             texts: texts.iter().map(|t| t.text().to_string()).collect(),
+            mongo_uri: self.mongo_uri.clone(),
             sslmode: self.sslmode,
             unknown_sslmode: self.unknown_sslmode.clone(),
             sslmode_picked: self.sslmode_picked,
@@ -1000,6 +1023,7 @@ impl ProfileForm {
             password: TextInput::new(&password),
             database: TextInput::new(&c.database),
             dsn: TextInput::new(""),
+            mongo_uri: MongoUriExtras::default(),
             path: TextInput::new(c.path.as_deref().unwrap_or("")),
             sslmode: form_mode(c).0,
             unknown_sslmode: form_mode(c).1,
@@ -1553,17 +1577,80 @@ impl ProfileForm {
         let before = self.scheme();
         self.driver = i;
         let after = self.scheme();
-        if before != after && self.port_value() == Some(before.default_port()) {
+        if after != Scheme::MongoDb {
+            self.mongo_uri = MongoUriExtras::default();
+        }
+        if before != after
+            && (self.port_value() == Some(before.default_port()) || self.port.text().trim().is_empty())
+        {
             self.port.set(&after.default_port().to_string());
         }
         self.follow_default_mode();
+        if after == Scheme::MongoDb && self.tls_mode() == TlsMode::Prefer {
+            self.sslmode = TlsMode::default_for(Scheme::MongoDb, false).index();
+            self.unknown_sslmode = None;
+        }
         self.sync_dsn();
         self.session_sql.set_dbms(self.profile_dbms());
+    }
+
+    /// Format a password-free MongoDB URI from the current form fields and preserved URI extras.
+    fn format_mongo_uri(&self) -> String {
+        let mut s = String::from(if self.mongo_uri.srv { "mongodb+srv://" } else { "mongodb://" });
+        let user = self.user.text();
+        if !user.is_empty() {
+            s.push_str(&encode_uri_component(user));
+            s.push('@');
+        }
+        let host = self.host.text().trim();
+        let write_host = |out: &mut String, h: &str, p: Option<u16>| {
+            if h.contains(':') && !(h.starts_with('[') && h.ends_with(']')) {
+                out.push('[');
+                out.push_str(h);
+                out.push(']');
+            } else {
+                out.push_str(h);
+            }
+            if let Some(port) = p {
+                out.push_str(&format!(":{port}"));
+            }
+        };
+        write_host(&mut s, host, if self.mongo_uri.srv { None } else { self.port_value() });
+        if !self.mongo_uri.srv {
+            for extra in &self.mongo_uri.extra_hosts {
+                s.push(',');
+                write_host(&mut s, &extra.host, extra.port);
+            }
+        }
+        let visible_params: Vec<&(String, String)> = self
+            .mongo_uri
+            .params
+            .iter()
+            .filter(|(k, _)| !k.eq_ignore_ascii_case("tlsCertificateKeyFilePassword"))
+            .collect();
+        let db = self.database.text();
+        if !db.is_empty() || !visible_params.is_empty() {
+            s.push('/');
+            s.push_str(&encode_uri_component(db));
+        }
+        for (i, (k, v)) in visible_params.iter().enumerate() {
+            s.push(if i == 0 { '?' } else { '&' });
+            s.push_str(&encode_uri_component(k));
+            s.push('=');
+            s.push_str(&encode_uri_component(v));
+        }
+        s
     }
 
     /// Fields -> DSN (never includes the password).
     fn sync_dsn(&mut self) {
         let scheme = self.scheme();
+        if scheme == Scheme::MongoDb {
+            let formatted = self.format_mongo_uri();
+            self.dsn.set(&formatted);
+            self.dsn_problem = None;
+            return;
+        }
         let d = Dsn {
             scheme,
             user: self.user.text().to_string(),
@@ -1581,7 +1668,7 @@ impl ProfileForm {
                     }
                     params
                 }
-                Scheme::MySql | Scheme::SqlServer => Vec::new(),
+                Scheme::MySql | Scheme::SqlServer | Scheme::MongoDb => Vec::new(),
             },
         };
         self.dsn.set(&dsn::format(&d));
@@ -1590,6 +1677,10 @@ impl ProfileForm {
 
     /// DSN -> fields. On error the fields are left untouched and the problem is shown.
     fn sync_fields(&mut self) {
+        if is_mongo_dsn(self.dsn.text()) {
+            self.sync_mongo_fields();
+            return;
+        }
         let d = match dsn::parse(self.dsn.text()) {
             Ok(d) => d,
             Err(e) => {
@@ -1631,6 +1722,7 @@ impl ProfileForm {
                 Scheme::Postgres => "postgres",
                 Scheme::MySql => "mysql",
                 Scheme::SqlServer => "sqlserver",
+                Scheme::MongoDb => "mongodb",
             };
             match DRIVERS.iter().position(|x| x.0 == name).filter(|i| self.drivers_enabled[*i]) {
                 Some(i) => {
@@ -1643,6 +1735,7 @@ impl ProfileForm {
                 }
             }
         }
+        self.mongo_uri = MongoUriExtras::default();
         self.dsn_problem = None;
         self.host.set(&d.host);
         self.port.set(&d.port.unwrap_or(d.scheme.default_port()).to_string());
@@ -1661,6 +1754,98 @@ impl ProfileForm {
             // Move a pasted password into the password field and out of the DSN text.
             self.password.set(pw);
             self.dsn.set(&dsn::format(&Dsn { password: None, ..d }));
+        }
+    }
+
+    /// MongoDB URI (`mongodb://` or `mongodb+srv://`) -> fields, preserving SRV, multi-host
+    /// seedlist, and query parameters (`authSource`, `replicaSet`, `directConnection`,
+    /// `loadBalanced`, `tls`, etc.).
+    fn sync_mongo_fields(&mut self) {
+        let m = match mongo_uri::parse(self.dsn.text()) {
+            Ok(m) => m,
+            Err(e) => {
+                self.dsn_problem = Some(mongo_uri_problem(e));
+                return;
+            }
+        };
+        let mut switched_driver = false;
+        if self.scheme() != Scheme::MongoDb {
+            match DRIVERS.iter().position(|x| x.0 == "mongodb").filter(|i| self.drivers_enabled[*i]) {
+                Some(i) => {
+                    self.driver = i;
+                    self.session_sql.set_dbms(self.profile_dbms());
+                    switched_driver = true;
+                }
+                None => {
+                    self.dsn_problem = Some(DsnProblem::Parse(DsnError::Scheme));
+                    return;
+                }
+            }
+        }
+        self.dsn_problem = None;
+        let first = &m.hosts[0];
+        self.host.set(&first.host);
+        if m.srv {
+            self.port.set("");
+        } else {
+            self.port.set(&first.port.unwrap_or(Scheme::MongoDb.default_port()).to_string());
+        }
+        self.user.set(&m.user);
+        self.database.set(&m.database);
+        let had_key_pw = m.params.iter().any(|(k, _)| k.eq_ignore_ascii_case("tlsCertificateKeyFilePassword"));
+        self.mongo_uri = MongoUriExtras {
+            srv: m.srv,
+            extra_hosts: m.hosts[1..].to_vec(),
+            params: m
+                .params
+                .iter()
+                .filter(|(k, _)| !k.eq_ignore_ascii_case("tlsCertificateKeyFilePassword"))
+                .cloned()
+                .collect(),
+        };
+        if let Some(ca) = m.param("tlsCAFile").filter(|s| !s.trim().is_empty()) {
+            self.tls_ca.set(ca);
+        }
+        if let Some(ck) = m.param("tlsCertificateKeyFile").filter(|s| !s.trim().is_empty()) {
+            self.tls_cert.set(ck);
+            self.tls_key.set(ck);
+        }
+        let has_tls_param = m.param("tls").is_some() || m.param("ssl").is_some();
+        let insecure = m.param("tlsInsecure").is_some_and(|v| v.eq_ignore_ascii_case("true"))
+            || m.param("tlsAllowInvalidCertificates").is_some_and(|v| v.eq_ignore_ascii_case("true"));
+        let allow_invalid_hostnames =
+            m.param("tlsAllowInvalidHostnames").is_some_and(|v| v.eq_ignore_ascii_case("true"));
+        if has_tls_param || insecure || allow_invalid_hostnames {
+            let mode = if !m.effective_tls() {
+                TlsMode::Disable
+            } else if insecure {
+                TlsMode::Require
+            } else if allow_invalid_hostnames {
+                TlsMode::VerifyCa
+            } else {
+                TlsMode::VerifyFull
+            };
+            self.sslmode = mode.index();
+            self.unknown_sslmode = None;
+            self.sslmode_picked = true;
+        } else if m.srv {
+            if switched_driver || self.sslmode_unset() || self.tls_mode() == TlsMode::Prefer {
+                self.sslmode = TlsMode::VerifyFull.index();
+                self.unknown_sslmode = None;
+                if switched_driver {
+                    self.sslmode_picked = true;
+                }
+            }
+        } else if self.tls_mode() == TlsMode::Prefer {
+            self.sslmode = TlsMode::Disable.index();
+            self.unknown_sslmode = None;
+        }
+        if let Some(pw) = &m.password {
+            self.password.set(pw);
+        }
+        if m.password.is_some() || had_key_pw {
+            let clean = self.format_mongo_uri();
+            self.dsn.set(&clean);
         }
     }
 
@@ -1749,6 +1934,7 @@ impl ProfileForm {
             .filter(|f| !matches!(f, Field::Password | Field::Command | Field::Env) || Some(*f) == shown)
             .filter(|f| form.statement_cache || *f != Field::StatementCache)
             .filter(|f| form.server_key || !matches!(f, Field::ServerKey | Field::KeyRetrieval))
+            .filter(|f| form.startup_sql || !matches!(f, Field::SessionPreset | Field::SessionSql))
             .collect();
         if self.section == Section::Basic {
             out.push(Field::Dsn);
@@ -1884,9 +2070,15 @@ impl ProfileForm {
         match f {
             Field::Driver if self.drivers_enabled.get(i) == Some(&true) => self.set_driver(i),
             Field::SslMode if i < TlsMode::ALL.len() => {
+                if self.scheme() == Scheme::MongoDb && TlsMode::ALL[i] == TlsMode::Prefer {
+                    return;
+                }
                 self.sslmode = i;
                 self.unknown_sslmode = None;
                 self.sslmode_picked = true;
+                if self.scheme() == Scheme::MongoDb {
+                    strip_mongo_tls_mode_params(&mut self.mongo_uri.params);
+                }
                 self.sync_dsn();
             }
             Field::Source => {
@@ -2034,7 +2226,18 @@ impl ProfileForm {
         match f {
             Field::Dsn => self.sync_fields(),
             Field::Host | Field::Port | Field::User | Field::Database => self.sync_dsn(),
-            Field::TlsCa | Field::TlsCert | Field::TlsKey => self.sync_dsn(),
+            Field::TlsCa => {
+                if self.scheme() == Scheme::MongoDb {
+                    self.mongo_uri.params.retain(|(k, _)| !k.eq_ignore_ascii_case("tlsCAFile"));
+                }
+                self.sync_dsn();
+            }
+            Field::TlsCert | Field::TlsKey => {
+                if self.scheme() == Scheme::MongoDb {
+                    self.mongo_uri.params.retain(|(k, _)| !k.eq_ignore_ascii_case("tlsCertificateKeyFile"));
+                }
+                self.sync_dsn();
+            }
             Field::ServerKey => self.follow_default_mode(),
             Field::SshKeyFile => {
                 self.ssh_key_note = None;
@@ -2055,9 +2258,21 @@ impl ProfileForm {
     }
 
     fn cycle_sslmode(&mut self, d: isize) {
-        self.sslmode = (self.sslmode as isize + d).rem_euclid(TlsMode::ALL.len() as isize) as usize;
+        let n = TlsMode::ALL.len() as isize;
+        let scheme = self.scheme();
+        let mut i = self.sslmode as isize;
+        for _ in 0..n {
+            i = (i + d).rem_euclid(n);
+            if scheme != Scheme::MongoDb || TlsMode::ALL[i as usize] != TlsMode::Prefer {
+                break;
+            }
+        }
+        self.sslmode = i as usize;
         self.unknown_sslmode = None;
         self.sslmode_picked = true;
+        if scheme == Scheme::MongoDb {
+            strip_mongo_tls_mode_params(&mut self.mongo_uri.params);
+        }
         self.sync_dsn();
     }
 
@@ -2277,13 +2492,15 @@ impl ProfileForm {
             out.extend(self.preset_errors());
             return out;
         }
-        for (f, inp) in [(Field::Host, &self.host), (Field::User, &self.user)] {
-            if self.attempted && inp.text().trim().is_empty() {
-                out.push((f, FieldError::Required));
-            }
+        if self.attempted && self.host.text().trim().is_empty() {
+            out.push((Field::Host, FieldError::Required));
         }
+        if self.attempted && self.scheme() != Scheme::MongoDb && self.user.text().trim().is_empty() {
+            out.push((Field::User, FieldError::Required));
+        }
+        let srv_mongo = self.scheme() == Scheme::MongoDb && self.mongo_uri.srv;
         if self.port.text().trim().is_empty() {
-            if self.attempted {
+            if self.attempted && !srv_mongo {
                 out.push((Field::Port, FieldError::Required));
             }
         } else if self.port_value().is_none() {
@@ -2324,6 +2541,9 @@ impl ProfileForm {
     /// as such, and kept), and its own statements settings.
     fn preset_errors(&self) -> Vec<(Field, FieldError)> {
         let mut out = Vec::new();
+        if !self.form_fields().startup_sql {
+            return out;
+        }
         if let SessionRef::Named(n) = &self.session_ref
             && let Some(p) = self.session_presets.iter().find(|p| p.name == *n)
             && Some(p.dbms) != self.profile_dbms()
@@ -2532,7 +2752,7 @@ impl ProfileForm {
             tunnel: self.ssh_preset.clone(),
             session: self.session_ref.clone(),
             session_sql: self.session_sql.statements(),
-            dsn: None,
+            dsn: (self.scheme() == Scheme::MongoDb && !self.mongo_uri.is_empty()).then(|| self.format_mongo_uri()),
             ..self.base.clone()
         };
         c.set_source(self.password_source());
@@ -2594,6 +2814,51 @@ pub const CONFIRMS: [Confirm; 2] = [Confirm::Destructive, Confirm::Writes];
 pub const PAGINGS: [PagingMode; 2] = [PagingMode::NoHold, PagingMode::Hold];
 pub const COMMITS: [CommitRule; 2] = [CommitRule::Auto, CommitRule::Manual];
 
+/// Whether `s` begins with a MongoDB URI scheme (`mongodb://` or `mongodb+srv://`).
+fn is_mongo_dsn(s: &str) -> bool {
+    let s = s.trim();
+    (s.len() >= 10 && s.is_char_boundary(10) && s[..10].eq_ignore_ascii_case("mongodb://"))
+        || (s.len() >= 14 && s.is_char_boundary(14) && s[..14].eq_ignore_ascii_case("mongodb+srv://"))
+}
+
+/// Map a MongoDB URI parse error onto [`DsnProblem`] for display under the DSN field.
+fn mongo_uri_problem(e: mongo_uri::MongoUriError) -> DsnProblem {
+    match e {
+        mongo_uri::MongoUriError::Scheme => DsnProblem::Parse(DsnError::Scheme),
+        mongo_uri::MongoUriError::Port(p) => DsnProblem::Parse(DsnError::Port(p)),
+        mongo_uri::MongoUriError::Encoding => DsnProblem::Parse(DsnError::Encoding),
+        mongo_uri::MongoUriError::Host(h) | mongo_uri::MongoUriError::SrvInvalidHost(h) => {
+            DsnProblem::Parse(DsnError::Host(h))
+        }
+        mongo_uri::MongoUriError::SrvPortNotAllowed => DsnProblem::Parse(DsnError::Port("mongodb+srv".into())),
+        mongo_uri::MongoUriError::SrvMultipleHosts => DsnProblem::Parse(DsnError::Host("mongodb+srv".into())),
+        _ => DsnProblem::Parse(DsnError::Scheme),
+    }
+}
+
+/// Remove MongoDB TLS-mode URI query parameters when the user explicitly picks `Field::SslMode`.
+fn strip_mongo_tls_mode_params(params: &mut Vec<(String, String)>) {
+    params.retain(|(k, _)| {
+        !k.eq_ignore_ascii_case("tls")
+            && !k.eq_ignore_ascii_case("ssl")
+            && !k.eq_ignore_ascii_case("tlsInsecure")
+            && !k.eq_ignore_ascii_case("tlsAllowInvalidCertificates")
+            && !k.eq_ignore_ascii_case("tlsAllowInvalidHostnames")
+    });
+}
+
+fn encode_uri_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 /// The TLS mode a form shows for profile `c` ([`TlsMode::ALL`] index) and, when the profile's
 /// mode is one its driver does not know, that mode as written. A profile with no mode (or, for
 /// MySQL, the `prefer`/`disable` it never read) shows the mode it connects with; a MySQL profile
@@ -2602,7 +2867,24 @@ fn form_mode(c: &ConnectionConfig) -> (usize, Option<String>) {
     let scheme = c.scheme();
     let raw = c.sslmode.trim();
     let pinned = c.server_public_key_file.as_deref().is_some_and(|k| !k.trim().is_empty());
-    let default = TlsMode::default_for(scheme, pinned);
+    let mut default = TlsMode::default_for(scheme, pinned);
+    if scheme == Scheme::MongoDb
+        && let Some(dsn) = c.dsn.as_deref()
+        && let Ok(m) = mongo_uri::parse(dsn)
+        && m.effective_tls()
+    {
+        let insecure = m.param("tlsInsecure").is_some_and(|v| v.eq_ignore_ascii_case("true"))
+            || m.param("tlsAllowInvalidCertificates").is_some_and(|v| v.eq_ignore_ascii_case("true"));
+        let allow_invalid_hostnames =
+            m.param("tlsAllowInvalidHostnames").is_some_and(|v| v.eq_ignore_ascii_case("true"));
+        default = if insecure {
+            TlsMode::Require
+        } else if allow_invalid_hostnames {
+            TlsMode::VerifyCa
+        } else {
+            TlsMode::VerifyFull
+        };
+    }
     let mode = match TlsMode::parse(scheme, raw) {
         _ if raw.is_empty() => Some(default),
         Some(m) => Some(m),

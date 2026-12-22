@@ -8,10 +8,10 @@ use super::{
 use super::{
     CancelRules, CatalogueRules, CountInTx, DdlLock, DdlOfIndex, DdlRules, DdlToConsole, EditRules, EngineId,
     EngineSpec, ExportRules, Fact, FilterCalls, FilterShape, FilterSql, FilterSyntax, FormFields, GroupParts,
-    InputRules, Like, MonitorRules, MonitorTerms, NameMatch, NullSafe, OpenVerdict, PlanRules, PresetSettings,
-    Provider, READ_ONLY_NOT_PROVEN, ReadOnlyProof, ResultTables, RiskRules, Routes, ServerFacts, SessionRules,
-    SortRules, Support, TextRules, Transport, TxAsk, TxNote, TxRefusal, TxRules, TxStatement, TxVerdict, TypedName,
-    ValueRules,
+    InputRules, Like, MonitorRules, MonitorTerms, NameMatch, NullSafe, ObjectTerms, OpenVerdict, PlanRules,
+    PresetSettings, Provider, READ_ONLY_NOT_PROVEN, ReadOnlyProof, ResultTables, RiskRules, Routes, ServerFacts,
+    SessionRules, SortRules, Support, TextRules, Transport, TxAsk, TxNote, TxRefusal, TxRules, TxStatement, TxVerdict,
+    TypedName, ValueRules,
 };
 use crate::driver::{
     ArrayElement, ColumnMeta, EditFormat, ExplainFormat, Hierarchy, ReadIn, ServerMessage, SessionRole, SessionValues,
@@ -47,7 +47,7 @@ pub static SPEC: EngineSpec = EngineSpec {
     form_key: "postgres",
     hierarchy: Hierarchy::DatabaseSchema,
     language: Language::Sql(Dialect::Postgres),
-    form: FormFields { statement_cache: true, server_key: false },
+    form: FormFields { statement_cache: true, server_key: false, startup_sql: true },
     text: &PgText,
     risk: &PgRisk,
     tx: &PgTx,
@@ -816,6 +816,11 @@ impl CatalogueRules for PgCatalogue {
     /// Each column of any statement (the row description).
     fn origins_of_one_table_only(&self) -> bool {
         false
+    }
+
+    /// Relational tables.
+    fn object_terms(&self) -> ObjectTerms {
+        ObjectTerms::Tables
     }
 }
 

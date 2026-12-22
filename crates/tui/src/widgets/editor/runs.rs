@@ -213,8 +213,11 @@ impl Editor {
         let state = self.state_at(start);
         self.exit_visual();
         // In SQL Server, each `GO` batch whole: a variable lives for its batch.
-        let Some(dialect) = self.lang.sql_dialect() else { return (Vec::new(), Vec::new()) };
-        let stmts = runs_from(&sel, dialect, state);
+        // In MongoDB, each top-level balanced `{...}` command document.
+        let stmts = match self.lang {
+            datarig_core::sql::dialect::Language::Sql(dialect) => runs_from(&sel, dialect, state),
+            datarig_core::sql::dialect::Language::Mongo => datarig_core::mongo::split::split(&sel),
+        };
         let spans = match base {
             Some(base) => stmts.iter().map(|s| Span::new(base + s.start, base + s.end, s.end > s.body_end)).collect(),
             None => Vec::new(),
@@ -404,7 +407,10 @@ impl Editor {
     /// start) and up to the last `;` (unless to its end); more lines when a span is not inside
     /// that.
     pub(super) fn check_spans(&mut self, active: bool, pick: impl Fn(&Span) -> bool) {
-        let Some(dialect) = self.lang.sql_dialect() else { return };
+        let dialect = match self.lang {
+            datarig_core::sql::dialect::Language::Sql(d) => d,
+            datarig_core::sql::dialect::Language::Mongo => return self.check_whole_spans(active, pick),
+        };
         if runs_need_whole_text(dialect) {
             return self.check_whole_spans(active, pick);
         }

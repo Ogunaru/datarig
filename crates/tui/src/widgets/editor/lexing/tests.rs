@@ -561,3 +561,57 @@ fn other_engines_still_run_statements_cut_at_semicolons() {
         assert_eq!(spans.iter().map(|s| (s.start, s.end)).collect::<Vec<_>>(), [(0, 19), (20, 43), (44, 52)], "{d:?}");
     }
 }
+
+/// MongoDB JSON commands: lexing maps keys/operators/values cleanly, balanced `{...}` command
+/// boundaries drive `current_statement` and Visual `run_statements`, and `%` ignores braces
+/// inside JSON strings.
+#[test]
+fn mongo_json_commands_lex_split_and_match_brackets() {
+    let text = "{\n  \"find\": \"customers\",\n  \"filter\": {\"note\": \"a } [ b\", \"age\": {\"$gt\": 21}, \"active\": true, \"deleted\": null}\n}\n\n{\"countDocuments\": \"customers\"}";
+    let mut e = Editor::new(text);
+    e.set_language(Language::Mongo);
+
+    // Token mapping for syntax highlighting.
+    let toks = e.lex(text, LexState::default());
+    let kind_of = |needle: &str| {
+        let start = text.find(needle).unwrap();
+        toks.iter().find(|t| t.start == start && t.end == start + needle.len()).map(|t| t.kind)
+    };
+    assert_eq!(kind_of("\"find\""), Some(Tok::QuotedIdent));
+    assert_eq!(kind_of("\"customers\""), Some(Tok::Str));
+    assert_eq!(kind_of("\"$gt\""), Some(Tok::Keyword));
+    assert_eq!(kind_of("21"), Some(Tok::Number));
+    assert_eq!(kind_of("true"), Some(Tok::Keyword));
+    assert_eq!(kind_of("null"), Some(Tok::Keyword));
+
+    // Current statement selects the balanced `{...}` document under the cursor.
+    e.row = 2;
+    e.col = 10;
+    let first_end = text.find("\n\n").unwrap();
+    assert_eq!(e.current_statement(), Some((0, first_end, text[..first_end].to_string())));
+
+    e.row = 5;
+    e.col = 5;
+    let second_start = text.rfind('{').unwrap();
+    assert_eq!(e.current_statement(), Some((second_start, text.len(), text[second_start..].to_string())));
+
+    // Visual selection splits into both balanced JSON command documents with exact byte spans.
+    e.row = 0;
+    e.col = 0;
+    crate::widgets::editor::tests::typ(&mut e, "VG");
+    let (stmts, spans) = e.run_statements();
+    assert_eq!(stmts, [text[..first_end].to_string(), text[second_start..].to_string()]);
+    assert_eq!(
+        spans.iter().map(|s| (s.start, s.end)).collect::<Vec<_>>(),
+        [(0, first_end), (second_start, text.len())]
+    );
+
+    // `%` on the opening `{` of the first command jumps to its matching `}` on row 3, ignoring
+    // the `}` inside `"a } [ b"`.
+    e.row = 0;
+    e.col = 0;
+    crate::widgets::editor::tests::typ(&mut e, "%");
+    assert_eq!((e.row, e.col), (3, 0));
+    crate::widgets::editor::tests::typ(&mut e, "%");
+    assert_eq!((e.row, e.col), (0, 0));
+}

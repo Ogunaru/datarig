@@ -1,6 +1,7 @@
 # datarig: Korean messages, explorer (the same keys, in the same file, as locales/en/explorer.toml).
 
 "tree.group.tables" = "테이블"
+"tree.group.collections" = "컬렉션"
 "tree.group.views" = "뷰"
 "tree.group.procedures" = "프로시저"
 "tree.group.functions" = "함수"

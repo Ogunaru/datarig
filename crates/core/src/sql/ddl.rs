@@ -76,7 +76,7 @@ fn fdw_option(raw: &str) -> String {
 /// The keyword of a relation of `kind` in `ALTER …` and `COMMENT ON …`.
 fn relation_word(kind: RelationKind) -> &'static str {
     match kind {
-        RelationKind::Table | RelationKind::PartitionedTable => "TABLE",
+        RelationKind::Table | RelationKind::PartitionedTable | RelationKind::Collection => "TABLE",
         RelationKind::ForeignTable => "FOREIGN TABLE",
         RelationKind::View => "VIEW",
         RelationKind::MaterializedView => "MATERIALIZED VIEW",

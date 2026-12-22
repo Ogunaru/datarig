@@ -4,9 +4,9 @@
 use super::{
     CancelRules, CatalogueRules, CountInTx, DdlOfIndex, DdlRules, DdlToConsole, EngineFacts, EngineId, ExportRules,
     Fact, FilterCalls, FilterShape, FilterSql, FilterSyntax, FormFields, GroupParts, InputRules, Like, NameMatch,
-    NullSafe, OpenVerdict, PresetSettings, READ_ONLY_NOT_PROVEN, ReadOnlyProof, ResultTables, RoutinesShownTo,
-    ServerFacts, SessionRules, SortRules, Support, TextRules, TxAsk, TxNote, TxRefusal, TxRules, TxStatement,
-    TxVerdict, TypedName, ValueRules, Version, Why,
+    NullSafe, ObjectTerms, OpenVerdict, PresetSettings, READ_ONLY_NOT_PROVEN, ReadOnlyProof, ResultTables,
+    RoutinesShownTo, ServerFacts, SessionRules, SortRules, Support, TextRules, TxAsk, TxNote, TxRefusal, TxRules,
+    TxStatement, TxVerdict, TypedName, ValueRules, Version, Why,
 };
 use crate::driver::{
     ColumnMeta, EditFormat, ReadIn, ServerMessage, SessionRole, SessionValues, StorageClass, ValueKind,
@@ -55,7 +55,7 @@ pub(super) fn session_readings(d: Dialect) -> Vec<Dialect> {
 }
 
 /// The family's engine-only fields of the profile form: the server key, no statement cache.
-pub(super) const FAMILY_FORM: FormFields = FormFields { statement_cache: false, server_key: true };
+pub(super) const FAMILY_FORM: FormFields = FormFields { statement_cache: false, server_key: true, startup_sql: true };
 
 /// How MySQL's and MariaDB's text is read.
 pub(super) struct FamilyText;
@@ -79,7 +79,11 @@ impl TextRules for FamilyText {
                 let greeting = reads_dollar_quotes(my.greeting, my.handshake);
                 let line = match f.engine() {
                     EngineId::MariaDb => Some(DollarQuotes::NotRead),
-                    e @ (EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer) => {
+                    e @ (EngineId::MySql
+                    | EngineId::Postgres
+                    | EngineId::Sqlite
+                    | EngineId::SqlServer
+                    | EngineId::MongoDb) => {
                         f.version_text.as_deref().and_then(Version::parse).map(|v| reads_dollar_quotes(e, v))
                     }
                 };
@@ -91,7 +95,10 @@ impl TextRules for FamilyText {
                 }
             }
             // Never the facts of a MySQL or MariaDB server: the reading before any server said.
-            EngineFacts::Postgres(_) | EngineFacts::Sqlite(_) | EngineFacts::SqlServer(_) => DollarQuotes::NotRead,
+            EngineFacts::Postgres(_)
+            | EngineFacts::Sqlite(_)
+            | EngineFacts::SqlServer(_)
+            | EngineFacts::MongoDb(_) => DollarQuotes::NotRead,
         }
     }
 
@@ -123,10 +130,14 @@ pub(super) fn mysql_near(message: &str) -> Option<&str> {
 fn reads_dollar_quotes(engine: EngineId, v: Version) -> DollarQuotes {
     match engine {
         EngineId::MariaDb => DollarQuotes::NotRead,
-        EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer if v >= DOLLAR_QUOTES_FROM => {
+        EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb
+            if v >= DOLLAR_QUOTES_FROM =>
+        {
             DollarQuotes::Read
         }
-        EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => DollarQuotes::NotRead,
+        EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => {
+            DollarQuotes::NotRead
+        }
     }
 }
 
@@ -332,9 +343,10 @@ impl CancelRules for FamilyCancel {
                 Fact::No(why) => Fact::No(why.clone()),
                 Fact::Known(()) | Fact::Unknown(_) => my.marker.clone(),
             },
-            EngineFacts::Postgres(_) | EngineFacts::Sqlite(_) | EngineFacts::SqlServer(_) => {
-                Fact::Unknown(Why::NotChecked)
-            }
+            EngineFacts::Postgres(_)
+            | EngineFacts::Sqlite(_)
+            | EngineFacts::SqlServer(_)
+            | EngineFacts::MongoDb(_) => Fact::Unknown(Why::NotChecked),
         }
     }
 }
@@ -583,9 +595,13 @@ impl ValueRules for FamilyValues {
             (EngineFacts::MySql(_), Fact::Known(_)) => Fact::No(Why::VersionTooOld { needed: since }),
             (EngineFacts::MySql(_), Fact::No(why) | Fact::Unknown(why)) => Fact::Unknown(why.clone()),
             (EngineFacts::MariaDb(_), _) => Fact::No(Why::NotOnEngine),
-            (EngineFacts::Postgres(_) | EngineFacts::Sqlite(_) | EngineFacts::SqlServer(_), _) => {
-                Fact::Unknown(Why::EnginesDisagree)
-            }
+            (
+                EngineFacts::Postgres(_)
+                | EngineFacts::Sqlite(_)
+                | EngineFacts::SqlServer(_)
+                | EngineFacts::MongoDb(_),
+                _,
+            ) => Fact::Unknown(Why::EnginesDisagree),
         }
     }
 
@@ -629,6 +645,11 @@ impl CatalogueRules for FamilyCatalogue {
     /// Each column of any statement (`org_table`).
     fn origins_of_one_table_only(&self) -> bool {
         false
+    }
+
+    /// Relational tables.
+    fn object_terms(&self) -> ObjectTerms {
+        ObjectTerms::Tables
     }
 }
 

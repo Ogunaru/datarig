@@ -645,6 +645,9 @@ fn the_form_has_basic_and_advanced_sections() {
     assert_eq!(h.form().driver, 4, "SQL Server");
     assert!(h.form().dsn.text().starts_with("sqlserver://"), "{}", h.form().dsn.text());
     h.key(KeyCode::Right);
+    assert_eq!(h.form().driver, 5, "MongoDB");
+    assert!(h.form().dsn.text().starts_with("mongodb://"), "{}", h.form().dsn.text());
+    h.key(KeyCode::Right);
     assert_eq!(h.form().driver, 0, "the others are not supported yet: back to PostgreSQL");
     assert!(h.form().dsn.text().starts_with("postgres://"), "{}", h.form().dsn.text());
     // Ctrl+N: the SSH section, then the advanced one (SSL mode, environment, session preset and

@@ -19,7 +19,6 @@ use super::batch::{Counts, Draft, EditBatch, RowEdit};
 use super::sql::{EditSql, Exactness, Scope, Value};
 use super::target::{ColumnReason, Duplicates, EditTarget, Identity, TableColumn, TableRef, Write};
 use crate::engine::Why;
-use crate::sql::dialect::Language;
 use crate::sql::lexer::{Tok, Token, lex_in};
 use crate::sql::risk::{Class, Classifier};
 use crate::sql::split::split_in;
@@ -502,8 +501,10 @@ enum Kind<'a> {
 /// the shape [`shaped`] allows.
 fn verify(f: &dyn EditSql, t: &TableRef, sql: &str, kind: Kind) -> Result<(), PlanError> {
     let lang = f.language();
-    let Language::Sql(d) = lang;
     let bad = || PlanError::Internal(sql.to_string());
+    let Some(d) = lang.sql_dialect() else {
+        return Err(bad());
+    };
     let toks: Vec<Token> = lex_in(sql, d).into_iter().filter(|t| t.kind != Tok::Whitespace).collect();
     let noise = |t: &Token| {
         matches!(t.kind, Tok::LineComment | Tok::BlockComment | Tok::ExecComment | Tok::Directive | Tok::Semi)
@@ -548,7 +549,9 @@ fn verify(f: &dyn EditSql, t: &TableRef, sql: &str, kind: Kind) -> Result<(), Pl
 /// The format's name of table `t` ([`EditSql::table`]) is `t`'s, as the server reads it: a schema,
 /// a dot and a name, each quoted and unquoted to the catalog's name, or bare and folded to it.
 fn names(f: &dyn EditSql, t: &TableRef) -> bool {
-    let Language::Sql(d) = f.language();
+    let Some(d) = f.language().sql_dialect() else {
+        return false;
+    };
     let text = f.table(t);
     let toks: Vec<Token> = lex_in(&text, d).into_iter().filter(|x| !x.is_trivia()).collect();
     let ident = |x: &Token| match x.kind {
@@ -580,7 +583,9 @@ fn write(r: &crate::sql::risk::Risk) -> bool {
 /// `NOT` of its own (a second copy of the condition would), and one `WHERE` (two for one of
 /// several rows, whose second is in the subquery that picks the row).
 fn shaped(f: &dyn EditSql, sql: &str, w: &Where, scope: Scope) -> bool {
-    let Language::Sql(d) = f.language();
+    let Some(d) = f.language().sql_dialect() else {
+        return false;
+    };
     let w = w.as_str();
     // The last: a value set may hold the condition's text in a literal.
     let Some(at) = sql.rfind(w) else { return false };

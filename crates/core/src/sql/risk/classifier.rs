@@ -32,6 +32,8 @@ pub enum Classifier {
     /// Prepared statements are not remembered: `sp_prepare` is a procedure, whose calls are
     /// judged as any procedure's.
     Mssql,
+    /// MongoDB JSON command documents ([`crate::mongo::risk`]).
+    Mongo,
 }
 
 impl Default for Classifier {
@@ -50,6 +52,7 @@ impl Classifier {
             Language::Sql(Dialect::MariaDb(mode)) => Self::MariaDb(mode, Judged::Own),
             Language::Sql(Dialect::Sqlite) => Self::Sqlite,
             Language::Sql(Dialect::Mssql) => Self::Mssql,
+            Language::Mongo => Self::Mongo,
         }
     }
 
@@ -57,7 +60,7 @@ impl Classifier {
     pub fn fresh(&self) -> Self {
         match self {
             Self::Pg(_) => Self::Pg(Prepared::default()),
-            Self::MySql(..) | Self::MariaDb(..) | Self::Sqlite | Self::Mssql => self.clone(),
+            Self::MySql(..) | Self::MariaDb(..) | Self::Sqlite | Self::Mssql | Self::Mongo => self.clone(),
         }
     }
 
@@ -78,15 +81,15 @@ impl Classifier {
         match self {
             Self::MySql(_, judged) => mysql::session_set_on_server(sql, false, *judged),
             Self::MariaDb(_, judged) => mysql::session_set_on_server(sql, true, *judged),
-            Self::Pg(_) | Self::Sqlite | Self::Mssql => Self::session_set(self.language(), sql),
+            Self::Pg(_) | Self::Sqlite | Self::Mssql | Self::Mongo => Self::session_set(self.language(), sql),
         }
     }
 
-    /// The engines it judges a MySQL-family session's text on; PostgreSQL's, SQLite's and SQL
-    /// Server's always their own.
+    /// The engines it judges a MySQL-family session's text on; PostgreSQL's, SQLite's, SQL
+    /// Server's and MongoDB's always their own.
     pub fn judged(&self) -> Judged {
         match self {
-            Self::Pg(_) | Self::Sqlite | Self::Mssql => Judged::Own,
+            Self::Pg(_) | Self::Sqlite | Self::Mssql | Self::Mongo => Judged::Own,
             Self::MySql(_, j) | Self::MariaDb(_, j) => *j,
         }
     }
@@ -114,6 +117,7 @@ impl Classifier {
             Self::MariaDb(mode, _) => Language::Sql(Dialect::MariaDb(*mode)),
             Self::Sqlite => Language::Sql(Dialect::Sqlite),
             Self::Mssql => Language::Sql(Dialect::Mssql),
+            Self::Mongo => Language::Mongo,
         }
     }
 
@@ -126,6 +130,7 @@ impl Classifier {
             Self::MariaDb(mode, j) => mysql::classify(sql, Judge::mariadb(*mode).judged(*j)),
             Self::Sqlite => sqlite::classify(sql),
             Self::Mssql => mssql::classify(sql),
+            Self::Mongo => crate::mongo::risk::classify(sql),
         }
     }
 
@@ -136,7 +141,7 @@ impl Classifier {
     pub fn read_only_in(&self, risk: &Risk, cx: &ReadOnlyContext) -> Result<(), ReadOnlyBlock> {
         let verdict = risk.read_only_in(cx);
         match self {
-            Self::Pg(_) | Self::MySql(..) | Self::MariaDb(..) | Self::Mssql => verdict,
+            Self::Pg(_) | Self::MySql(..) | Self::MariaDb(..) | Self::Mssql | Self::Mongo => verdict,
             Self::Sqlite => verdict.map_err(|b| match b {
                 ReadOnlyBlock::ReadWrite => ReadOnlyBlock::FileLock,
                 b => b,
@@ -154,7 +159,7 @@ impl Classifier {
     pub fn forget(&mut self, sql: &str) {
         match self {
             Self::Pg(p) => p.forget(sql),
-            Self::MySql(..) | Self::MariaDb(..) | Self::Sqlite | Self::Mssql => {}
+            Self::MySql(..) | Self::MariaDb(..) | Self::Sqlite | Self::Mssql | Self::Mongo => {}
         }
     }
 
@@ -162,7 +167,7 @@ impl Classifier {
     pub fn knows(&self, name: &str) -> bool {
         match self {
             Self::Pg(p) => p.knows(name),
-            Self::MySql(..) | Self::MariaDb(..) | Self::Sqlite | Self::Mssql => false,
+            Self::MySql(..) | Self::MariaDb(..) | Self::Sqlite | Self::Mssql | Self::Mongo => false,
         }
     }
 
@@ -175,6 +180,7 @@ impl Classifier {
             Self::MariaDb(mode, j) => mysql::repeatable(sql, Judge::mariadb(*mode).judged(*j)),
             Self::Sqlite => sqlite::repeatable(sql),
             Self::Mssql => mssql::repeatable(sql),
+            Self::Mongo => Err(NotRepeatable::NotSelect),
         }
     }
 
@@ -187,15 +193,16 @@ impl Classifier {
             Self::MariaDb(mode, j) => mysql::repeatable(sql, Judge::mariadb(*mode).judged(*j)),
             Self::Sqlite => sqlite::repeatable(sql),
             Self::Mssql => mssql::repeatable(sql),
+            Self::Mongo => Err(NotRepeatable::NotSelect),
         }
     }
 
     /// Whether `sql` reads the session's time zone ([`mysql::reads_zone`]): run again, its rows
     /// are those of the first run only while the zone is the same. Never on PostgreSQL, nor on
-    /// SQLite and SQL Server, which have no session time zone.
+    /// SQLite, SQL Server and MongoDB, which have no session time zone.
     pub fn reads_zone(&self, sql: &str) -> bool {
         match self {
-            Self::Pg(_) | Self::Sqlite | Self::Mssql => false,
+            Self::Pg(_) | Self::Sqlite | Self::Mssql | Self::Mongo => false,
             Self::MySql(mode, j) => mysql::reads_zone(sql, Judge::mysql(*mode).judged(*j)),
             Self::MariaDb(mode, j) => mysql::reads_zone(sql, Judge::mariadb(*mode).judged(*j)),
         }
@@ -209,6 +216,7 @@ impl Classifier {
             Self::MariaDb(mode, j) => mysql::ordered(sql, Judge::mariadb(*mode).judged(*j)),
             Self::Sqlite => sqlite::ordered(sql),
             Self::Mssql => mssql::ordered(sql),
+            Self::Mongo => false,
         }
     }
 
@@ -240,6 +248,7 @@ impl Classifier {
             }
             Self::Sqlite => (sqlite::form(sql), sqlite::classify(sql)),
             Self::Mssql => (mssql::form(sql), mssql::classify(sql)),
+            Self::Mongo => return TxStep::Outside,
         };
         let plain_read = match form {
             None => return TxStep::Opens,
@@ -268,6 +277,7 @@ impl Classifier {
             Language::Sql(Dialect::MySql(_) | Dialect::MariaDb(_)) => mysql::session_set(sql),
             Language::Sql(Dialect::Sqlite) => sqlite::session_set(sql),
             Language::Sql(Dialect::Mssql) => mssql::session_set(sql),
+            Language::Mongo => Err(super::SetProblem::NotSet),
         }
     }
 
@@ -279,6 +289,7 @@ impl Classifier {
             Self::MariaDb(mode, j) => mysql::count_query(sql, Judge::mariadb(*mode).judged(*j)),
             Self::Sqlite => sqlite::count_query(sql),
             Self::Mssql => mssql::count_query(sql),
+            Self::Mongo => Err(NotRepeatable::NotSelect),
         }
     }
 }

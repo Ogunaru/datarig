@@ -36,11 +36,11 @@ impl TlsMode {
     /// `--ssl-mode` values for MySQL.
     pub fn name(self, scheme: Scheme) -> &'static str {
         match (scheme, self) {
-            (Scheme::Postgres | Scheme::SqlServer, TlsMode::Disable) => "disable",
-            (Scheme::Postgres | Scheme::SqlServer, TlsMode::Prefer) => "prefer",
-            (Scheme::Postgres | Scheme::SqlServer, TlsMode::Require) => "require",
-            (Scheme::Postgres | Scheme::SqlServer, TlsMode::VerifyCa) => "verify-ca",
-            (Scheme::Postgres | Scheme::SqlServer, TlsMode::VerifyFull) => "verify-full",
+            (Scheme::Postgres | Scheme::SqlServer | Scheme::MongoDb, TlsMode::Disable) => "disable",
+            (Scheme::Postgres | Scheme::SqlServer | Scheme::MongoDb, TlsMode::Prefer) => "prefer",
+            (Scheme::Postgres | Scheme::SqlServer | Scheme::MongoDb, TlsMode::Require) => "require",
+            (Scheme::Postgres | Scheme::SqlServer | Scheme::MongoDb, TlsMode::VerifyCa) => "verify-ca",
+            (Scheme::Postgres | Scheme::SqlServer | Scheme::MongoDb, TlsMode::VerifyFull) => "verify-full",
             (Scheme::MySql, TlsMode::Disable) => "DISABLED",
             (Scheme::MySql, TlsMode::Prefer) => "PREFERRED",
             (Scheme::MySql, TlsMode::Require) => "REQUIRED",
@@ -50,10 +50,12 @@ impl TlsMode {
     }
 
     /// The mode `text` names for a profile of `scheme` (MySQL's names in any case, as its
-    /// client reads them); `None` for anything else.
+    /// client reads them); `None` for anything else. MongoDB speaks TLS from byte 0 and never
+    /// allows `prefer`.
     pub fn parse(scheme: Scheme, text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|m| match scheme {
             Scheme::Postgres | Scheme::SqlServer => m.name(scheme) == text,
+            Scheme::MongoDb => *m != TlsMode::Prefer && m.name(scheme) == text,
             Scheme::MySql => m.name(scheme).eq_ignore_ascii_case(text),
         })
     }
@@ -69,9 +71,11 @@ impl TlsMode {
     /// server's public key (`pinned_key`): its password goes encrypted with that key, which a
     /// TLS connection does not do, so it stays unencrypted (`DISABLED`) until a mode is chosen.
     /// SQL Server: `prefer`, the login encrypted whatever the server answers.
+    /// MongoDB: `disable` for plain field-based profiles without `sslmode` (`mongodb+srv://`
+    /// and `tls=true` URIs resolve to `verify-full` in `ConnectionConfig::tls`).
     pub fn default_for(scheme: Scheme, pinned_key: bool) -> Self {
         match scheme {
-            Scheme::Postgres => TlsMode::Disable,
+            Scheme::Postgres | Scheme::MongoDb => TlsMode::Disable,
             Scheme::SqlServer => TlsMode::Prefer,
             Scheme::MySql if pinned_key => TlsMode::Disable,
             Scheme::MySql => TlsMode::Prefer,

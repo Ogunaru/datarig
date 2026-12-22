@@ -871,18 +871,31 @@ impl Harness {
                     RowKind::Profile(id) => self.app.profile(*id).map(|p| p.name.clone()).unwrap_or_default(),
                     RowKind::ProfileError(_) => "!".to_string(),
                     RowKind::Node(id, n) => {
-                        self.app.conns.get(*id).map(|c| c.tree.label(*n, &self.app.i18n).0).unwrap_or_default()
+                        let terms = self
+                            .app
+                            .profile(*id)
+                            .map_or(datarig_core::engine::ObjectTerms::Tables, |p| {
+                                p.expected().language().engine().spec().catalogue.object_terms()
+                            });
+                        self.app.conns.get(*id).map(|c| c.tree.label(*n, &self.app.i18n, terms).0).unwrap_or_default()
                     }
                     // Databases: `db:name`, the profile's own `db:name*`.
                     RowKind::Database(id, None) => format!("db:{}*", self.app.own_database(*id)),
                     RowKind::Database(_, Some(db)) => format!("db:{db}"),
                     RowKind::DatabasesNote(_) | RowKind::DatabaseNote(..) => "(note)".to_string(),
-                    RowKind::AuxNode(id, db, n) => self
-                        .app
-                        .conns
-                        .aux(*id, db)
-                        .map(|a| a.tree.label(*n, &self.app.i18n).0)
-                        .unwrap_or_else(|| "Loading…".to_string()),
+                    RowKind::AuxNode(id, db, n) => {
+                        let terms = self
+                            .app
+                            .profile(*id)
+                            .map_or(datarig_core::engine::ObjectTerms::Tables, |p| {
+                                p.expected().language().engine().spec().catalogue.object_terms()
+                            });
+                        self.app
+                            .conns
+                            .aux(*id, db)
+                            .map(|a| a.tree.label(*n, &self.app.i18n, terms).0)
+                            .unwrap_or_else(|| "Loading…".to_string())
+                    }
                     RowKind::ScriptsHeader => "[saved queries]".to_string(),
                     RowKind::ScriptFolder(p) => format!("{}/", datarig_core::scripts::display_name(p, true)),
                     RowKind::Script(p) => datarig_core::scripts::display_name(p, false).to_string(),

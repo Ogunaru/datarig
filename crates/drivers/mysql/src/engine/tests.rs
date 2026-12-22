@@ -207,7 +207,7 @@ fn the_engine_is_the_one_the_version_line_names() {
 
 /// `l` with dollar quotes read as `dollar_quotes` says.
 fn with_dollar_quotes(l: Language, dollar_quotes: DollarQuotes) -> Language {
-    let Language::Sql(d) = l;
+    let Some(d) = l.sql_dialect() else { return l };
     match d {
         Dialect::MySql(m) => Language::Sql(Dialect::MySql(MySqlMode { dollar_quotes, ..m })),
         Dialect::MariaDb(m) => Language::Sql(Dialect::MariaDb(MySqlMode { dollar_quotes, ..m })),
@@ -514,7 +514,7 @@ fn session_variables_follow_the_version_line() {
         // The statement time limit of the metadata and monitor sessions: the line's engine's.
         let (limit, other_limit) = match engine {
             EngineId::MariaDb => ("max_statement_time", "max_execution_time"),
-            EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => {
+            EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => {
                 ("max_execution_time", "max_statement_time")
             }
         };

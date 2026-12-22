@@ -155,10 +155,13 @@ fn one_per_engine() -> Vec<Dialect> {
     every_engine(&[MySqlMode::default()])
 }
 
-/// The texts below are fed in every engine's dialect.
+/// The texts below are fed in every SQL engine's dialect.
 #[test]
 fn every_engine_is_fed() {
     for e in EngineId::ALL {
+        if e.spec().language.sql_dialect().is_none() {
+            continue;
+        }
         for (what, ds) in
             [("lexers", dialects()), ("checks", checked_dialects()), ("once-per-engine tests", one_per_engine())]
         {
@@ -363,6 +366,24 @@ fn the_classifiers_never_panic() {
             let _ = risk::mysql::count_query(&src, judge);
         }
         let _ = risk::mysql::session_set(&src);
+        let mut at = 0;
+        for tok in datarig_core::mongo::lex::lex(&src) {
+            assert_eq!(tok.start, at, "mongo lex: {src:?} {tok:?}");
+            assert!(tok.end > tok.start && tok.end <= src.len(), "mongo lex: {src:?} {tok:?}");
+            assert!(src.is_char_boundary(tok.end), "mongo lex: {src:?} {tok:?}");
+            at = tok.end;
+        }
+        assert_eq!(at, src.len(), "mongo lex coverage: {src:?}");
+        for stmt in datarig_core::mongo::split::split(&src) {
+            let _ = stmt.body(&src);
+        }
+        let mut mc = Classifier::new(Language::Mongo);
+        let _ = mc.classify(&src);
+        let _ = mc.repeatable(&src);
+        let _ = mc.count_query(&src);
+        let _ = mc.ordered(&src);
+        let _ = mc.reads_zone(&src);
+        let _ = mc.tx_step(&src);
     }
 }
 

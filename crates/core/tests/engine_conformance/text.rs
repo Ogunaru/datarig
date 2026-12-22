@@ -348,7 +348,7 @@ pub struct ErrorAt {
 /// (bytes), `-` when not found (`TextRules::error_offset`).
 pub fn error_offset(e: Engine, m: &ErrorAt) -> String {
     let message = ServerMessage { text: m.text.to_string(), position: m.position, hint: None };
-    match e.dialect().engine().spec().text.error_offset(m.sql, &message) {
+    match e.engine().spec().text.error_offset(m.sql, &message) {
         Some((at, Some(end))) => format!("{at}..{end}"),
         Some((at, None)) => at.to_string(),
         None => "-".to_string(),
@@ -364,22 +364,50 @@ pub fn error_offset_cases() -> Vec<Case<ErrorAt>> {
         Case {
             name: "a position in the filter, after a wide character",
             input: ErrorAt { sql: PG_SQL, text: "ERROR: column \"idd\" does not exist", position: Some(37 + 9) },
-            expect: &[(Pg, "46"), (MySql, "-"), (MariaDb, "-"), (Sqlite, "-"), (Engine::SqlServer, "-")],
+            expect: &[
+                (Pg, "46"),
+                (MySql, "-"),
+                (MariaDb, "-"),
+                (Sqlite, "-"),
+                (Engine::SqlServer, "-"),
+                (Engine::MongoDb, "-"),
+            ],
         },
         Case {
             name: "a position before the filter",
             input: ErrorAt { sql: PG_SQL, text: "ERROR: permission denied", position: Some(15) },
-            expect: &[(Pg, "14"), (MySql, "-"), (MariaDb, "-"), (Sqlite, "-"), (Engine::SqlServer, "-")],
+            expect: &[
+                (Pg, "14"),
+                (MySql, "-"),
+                (MariaDb, "-"),
+                (Sqlite, "-"),
+                (Engine::SqlServer, "-"),
+                (Engine::MongoDb, "-"),
+            ],
         },
         Case {
             name: "a position past the statement",
             input: ErrorAt { sql: PG_SQL, text: "ERROR", position: Some(999) },
-            expect: &[(Pg, "-"), (MySql, "-"), (MariaDb, "-"), (Sqlite, "-"), (Engine::SqlServer, "-")],
+            expect: &[
+                (Pg, "-"),
+                (MySql, "-"),
+                (MariaDb, "-"),
+                (Sqlite, "-"),
+                (Engine::SqlServer, "-"),
+                (Engine::MongoDb, "-"),
+            ],
         },
         Case {
             name: "position 0",
             input: ErrorAt { sql: PG_SQL, text: "ERROR", position: Some(0) },
-            expect: &[(Pg, "-"), (MySql, "-"), (MariaDb, "-"), (Sqlite, "-"), (Engine::SqlServer, "-")],
+            expect: &[
+                (Pg, "-"),
+                (MySql, "-"),
+                (MariaDb, "-"),
+                (Sqlite, "-"),
+                (Engine::SqlServer, "-"),
+                (Engine::MongoDb, "-"),
+            ],
         },
         Case {
             name: "quoted once",
@@ -388,17 +416,38 @@ pub fn error_offset_cases() -> Vec<Case<ErrorAt>> {
                 text: "ERROR 1064 (42000): You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'idd = 2)' at line 1",
                 position: None,
             },
-            expect: &[(Pg, "-"), (MySql, "46..54"), (MariaDb, "46..54"), (Sqlite, "-"), (Engine::SqlServer, "-")],
+            expect: &[
+                (Pg, "-"),
+                (MySql, "46..54"),
+                (MariaDb, "46..54"),
+                (Sqlite, "-"),
+                (Engine::SqlServer, "-"),
+                (Engine::MongoDb, "-"),
+            ],
         },
         Case {
             name: "quoted twice",
             input: ErrorAt { sql: MY_SQL, text: "ERROR 1064 (42000): x near '= ' at line 1", position: None },
-            expect: &[(Pg, "-"), (MySql, "-"), (MariaDb, "-"), (Sqlite, "-"), (Engine::SqlServer, "-")],
+            expect: &[
+                (Pg, "-"),
+                (MySql, "-"),
+                (MariaDb, "-"),
+                (Sqlite, "-"),
+                (Engine::SqlServer, "-"),
+                (Engine::MongoDb, "-"),
+            ],
         },
         Case {
             name: "quoted, not found",
             input: ErrorAt { sql: MY_SQL, text: "ERROR 1064 (42000): x near 'zzz' at line 1", position: None },
-            expect: &[(Pg, "-"), (MySql, "-"), (MariaDb, "-"), (Sqlite, "-"), (Engine::SqlServer, "-")],
+            expect: &[
+                (Pg, "-"),
+                (MySql, "-"),
+                (MariaDb, "-"),
+                (Sqlite, "-"),
+                (Engine::SqlServer, "-"),
+                (Engine::MongoDb, "-"),
+            ],
         },
         Case {
             name: "quoted, found again overlapping",
@@ -407,12 +456,26 @@ pub fn error_offset_cases() -> Vec<Case<ErrorAt>> {
                 text: "ERROR 1064 (42000): x near 'aa' at line 1",
                 position: None,
             },
-            expect: &[(Pg, "-"), (MySql, "-"), (MariaDb, "-"), (Sqlite, "-"), (Engine::SqlServer, "-")],
+            expect: &[
+                (Pg, "-"),
+                (MySql, "-"),
+                (MariaDb, "-"),
+                (Sqlite, "-"),
+                (Engine::SqlServer, "-"),
+                (Engine::MongoDb, "-"),
+            ],
         },
         Case {
             name: "nothing quoted",
             input: ErrorAt { sql: MY_SQL, text: "ERROR 1064 (42000): x near '' at line 1", position: None },
-            expect: &[(Pg, "-"), (MySql, "-"), (MariaDb, "-"), (Sqlite, "-"), (Engine::SqlServer, "-")],
+            expect: &[
+                (Pg, "-"),
+                (MySql, "-"),
+                (MariaDb, "-"),
+                (Sqlite, "-"),
+                (Engine::SqlServer, "-"),
+                (Engine::MongoDb, "-"),
+            ],
         },
         Case {
             name: "no quote",
@@ -421,12 +484,26 @@ pub fn error_offset_cases() -> Vec<Case<ErrorAt>> {
                 text: "ERROR 1054 (42S22): Unknown column 'x' in 'where clause'",
                 position: None,
             },
-            expect: &[(Pg, "-"), (MySql, "-"), (MariaDb, "-"), (Sqlite, "-"), (Engine::SqlServer, "-")],
+            expect: &[
+                (Pg, "-"),
+                (MySql, "-"),
+                (MariaDb, "-"),
+                (Sqlite, "-"),
+                (Engine::SqlServer, "-"),
+                (Engine::MongoDb, "-"),
+            ],
         },
         Case {
             name: "a position and a quote",
             input: ErrorAt { sql: MY_SQL, text: "ERROR 1064 (42000): x near 'idd = 2)' at line 1", position: Some(3) },
-            expect: &[(Pg, "2"), (MySql, "46..54"), (MariaDb, "46..54"), (Sqlite, "-"), (Engine::SqlServer, "-")],
+            expect: &[
+                (Pg, "2"),
+                (MySql, "46..54"),
+                (MariaDb, "46..54"),
+                (Sqlite, "-"),
+                (Engine::SqlServer, "-"),
+                (Engine::MongoDb, "-"),
+            ],
         },
     ]
 }

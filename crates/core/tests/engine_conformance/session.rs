@@ -5,11 +5,12 @@
 
 use crate::Case;
 use crate::Engine::{
-    self, MariaDb, MariaDbVersionUnknown, MariaDbVersionsDisagree, MySql, MySqlVersionUnknown, MySqlVersionsDisagree,
-    Pg, PgVersionUnknown, Sqlite, SqliteVersionUnknown,
+    self, MariaDb, MariaDbVersionUnknown, MariaDbVersionsDisagree, MongoDb, MongoDbVersionUnknown, MySql,
+    MySqlVersionUnknown, MySqlVersionsDisagree, Pg, PgVersionUnknown, Sqlite, SqliteVersionUnknown,
 };
 use datarig_core::engine::{
-    EngineFacts, EngineId, Fact, MssqlFacts, MyFacts, PgFacts, ServerFacts, SqliteFacts, Topology, Version, Why,
+    EngineFacts, EngineId, Fact, MongoFacts, MssqlFacts, MyFacts, PgFacts, ServerFacts, SqliteFacts, Topology, Version,
+    Why,
 };
 
 /// A question of the engine's rules.
@@ -55,6 +56,8 @@ fn facts(e: Engine) -> ServerFacts {
         Engine::SqlServerVersionUnknown => {
             (Fact::Unknown(Why::VersionUnknown), EngineFacts::SqlServer(MssqlFacts::default()))
         }
+        MongoDb => (Fact::Known(Version::new(8, 0, 0)), EngineFacts::MongoDb(MongoFacts::default())),
+        MongoDbVersionUnknown => (Fact::Unknown(Why::VersionUnknown), EngineFacts::MongoDb(MongoFacts::default())),
         other => panic!("{other:?} is not a column of the session rules"),
     };
     ServerFacts {
@@ -95,6 +98,8 @@ pub fn cases() -> Vec<Case<Question>> {
                 (SqliteVersionUnknown, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotOnEngine)"),
                 (Engine::SqlServerVersionUnknown, "No(NotOnEngine)"),
+                (MongoDb, "No(NotOnEngine)"),
+                (MongoDbVersionUnknown, "No(NotOnEngine)"),
             ],
         },
         Case {
@@ -113,6 +118,8 @@ pub fn cases() -> Vec<Case<Question>> {
                 (SqliteVersionUnknown, "10s"),
                 (Engine::SqlServer, "60s"),
                 (Engine::SqlServerVersionUnknown, "60s"),
+                (MongoDb, "10s"),
+                (MongoDbVersionUnknown, "10s"),
             ],
         },
         Case {
@@ -131,6 +138,8 @@ pub fn cases() -> Vec<Case<Question>> {
                 (SqliteVersionUnknown, "Limited"),
                 (Engine::SqlServer, "Limited"),
                 (Engine::SqlServerVersionUnknown, "Limited"),
+                (MongoDb, "Limited"),
+                (MongoDbVersionUnknown, "Limited"),
             ],
         },
         Case {
@@ -149,6 +158,8 @@ pub fn cases() -> Vec<Case<Question>> {
                 (SqliteVersionUnknown, "true"),
                 (Engine::SqlServer, "true"),
                 (Engine::SqlServerVersionUnknown, "true"),
+                (MongoDb, "false"),
+                (MongoDbVersionUnknown, "false"),
             ],
         },
     ]

@@ -158,7 +158,10 @@ impl Greeting {
         match &facts.detail {
             EngineFacts::MySql(my) | EngineFacts::MariaDb(my) => greeting_of(my),
             // Never what this driver's sessions find.
-            EngineFacts::Postgres(_) | EngineFacts::Sqlite(_) | EngineFacts::SqlServer(_) => Greeting::UNREAD,
+            EngineFacts::Postgres(_)
+            | EngineFacts::Sqlite(_)
+            | EngineFacts::SqlServer(_)
+            | EngineFacts::MongoDb(_) => Greeting::UNREAD,
         }
     }
 }
@@ -173,7 +176,7 @@ pub(crate) fn family_of(mariadb: bool) -> &'static dyn Family {
 fn greeting_of(my: &MyFacts) -> Greeting {
     let mariadb = match my.greeting {
         EngineId::MariaDb => true,
-        EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => false,
+        EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => false,
     };
     Greeting { mariadb, handshake: my.handshake }
 }
@@ -210,7 +213,9 @@ pub(crate) fn opened_facts(
         topology,
         detail: match report.engine {
             EngineId::MariaDb => EngineFacts::MariaDb(my),
-            EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => EngineFacts::MySql(my),
+            EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => {
+                EngineFacts::MySql(my)
+            }
         },
     })
 }
@@ -363,7 +368,9 @@ pub(crate) fn dollar_quotes(facts: &ServerFacts) -> DollarQuotes {
 pub(crate) fn dialect(g: &Greeting, mode: MySqlMode) -> Dialect {
     match engine_of(g.mariadb) {
         EngineId::MariaDb => Dialect::MariaDb(mode),
-        EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => Dialect::MySql(mode),
+        EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => {
+            Dialect::MySql(mode)
+        }
     }
 }
 

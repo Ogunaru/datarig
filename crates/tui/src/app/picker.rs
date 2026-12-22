@@ -577,7 +577,8 @@ impl App {
             Field::SslMode => {
                 let scheme = f.scheme();
                 // SQL Server's clients name no such modes: what each one is in their words
-                // (`Encrypt`, `TrustServerCertificate`).
+                // (`Encrypt`, `TrustServerCertificate`). MongoDB speaks TLS from byte 0 and
+                // omits `prefer`.
                 let hints = match scheme {
                     Scheme::Postgres | Scheme::MySql => [
                         Label::FormSslmodeDisable,
@@ -593,11 +594,19 @@ impl App {
                         Label::FormSslmodeVerifyCa,
                         Label::FormSslmodeMssqlVerifyFull,
                     ],
+                    Scheme::MongoDb => [
+                        Label::FormSslmodeMongoDisable,
+                        Label::FormSslmodePrefer,
+                        Label::FormSslmodeMongoRequire,
+                        Label::FormSslmodeVerifyCa,
+                        Label::FormSslmodeMongoVerifyFull,
+                    ],
                 };
                 let entries = TlsMode::ALL
                     .iter()
                     .zip(hints)
                     .enumerate()
+                    .filter(|(_, (m, _))| scheme != Scheme::MongoDb || **m != TlsMode::Prefer)
                     .map(|(i, (m, h))| entry(i, m.name(scheme).to_string(), Some(h), true))
                     .collect();
                 (entries, Some(f.sslmode))

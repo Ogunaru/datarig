@@ -149,7 +149,7 @@ pub(crate) fn family(e: EngineId) -> &'static dyn Family {
         EngineId::MySql => &super::mysql::MySql,
         EngineId::MariaDb => &super::mariadb::MariaDb,
         // Never the engine of this driver's sessions: MySQL's, as the rest of the driver reads it.
-        EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => &super::mysql::MySql,
+        EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => &super::mysql::MySql,
     }
 }
 
@@ -157,7 +157,7 @@ pub(crate) fn family(e: EngineId) -> &'static dyn Family {
 fn name(e: EngineId) -> &'static str {
     match e {
         EngineId::MariaDb => "MariaDB",
-        EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => "MySQL",
+        EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => "MySQL",
     }
 }
 

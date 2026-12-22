@@ -3,6 +3,7 @@
 //! cursor found in a region of lines around it.
 
 use super::Editor;
+use datarig_core::sql::dialect::Language;
 use datarig_core::sql::lexer::{LexState, Tok, Token, lex_from};
 use datarig_core::sql::split::{Statement, runs_from, runs_need_whole_text, split_from, statement_at};
 
@@ -20,6 +21,30 @@ pub(super) enum LineState {
 /// Lines around the cursor searched first for the `;` around it.
 pub(super) const REGION_LINES: usize = 64;
 
+/// Map MongoDB JSON command tokens onto the editor's token kinds so highlighting, bracket
+/// matching, auto-pairing and token-boundary checks work without an editor-specific token enum.
+fn lex_mongo(text: &str) -> Vec<Token> {
+    use datarig_core::mongo::lex::{JsonTok, lex};
+    lex(text)
+        .into_iter()
+        .map(|t| {
+            let kind = match t.kind {
+                JsonTok::Whitespace => Tok::Whitespace,
+                JsonTok::Key => Tok::QuotedIdent,
+                JsonTok::Operator | JsonTok::Bool | JsonTok::Null => Tok::Keyword,
+                JsonTok::Str => Tok::Str,
+                JsonTok::Number => Tok::Number,
+                JsonTok::LBrace | JsonTok::LBracket => Tok::LParen,
+                JsonTok::RBrace | JsonTok::RBracket => Tok::RParen,
+                JsonTok::Colon => Tok::Op,
+                JsonTok::Comma => Tok::Comma,
+                JsonTok::Invalid => Tok::Ident,
+            };
+            Token { kind, start: t.start, end: t.end }
+        })
+        .collect()
+}
+
 impl Editor {
     /// Where lexing can start for line `r`: its start, or the start of the token that spans
     /// into it, and the lexer's state there (from the cached line states;
@@ -35,8 +60,10 @@ impl Editor {
     /// The tokens of `text`, which starts where the lexer's state is `state`, in the editor's
     /// language.
     pub(super) fn lex(&self, text: &str, state: LexState) -> Vec<Token> {
-        let Some(dialect) = self.lang.sql_dialect() else { return Vec::new() };
-        lex_from(text, dialect, state)
+        match self.lang {
+            Language::Sql(dialect) => lex_from(text, dialect, state),
+            Language::Mongo => lex_mongo(text),
+        }
     }
 
     /// Make the lexer states of lines `..=upto` current, lexing from the last current one.
@@ -149,12 +176,16 @@ impl Editor {
         (base, region, state, toks, cursor - base, last == n)
     }
 
-    /// What a run of the whole text sends ([`runs_from`]), in a language whose units are found
-    /// only in the whole text ([`runs_need_whole_text`]: SQL Server's `GO` batches), worked out
-    /// once per version of the text.
+    /// What a run of the whole text sends ([`runs_from`] or MongoDB command splitting), in a
+    /// language whose units are found only in the whole text ([`runs_need_whole_text`]: SQL
+    /// Server's `GO` batches, or MongoDB balanced top-level `{...}` documents), worked out once
+    /// per version of the text.
     pub(super) fn whole_runs(&mut self) -> &[Statement] {
         if self.whole_runs.as_ref().is_none_or(|(v, _)| *v != self.version) {
-            let runs = self.lang.sql_dialect().map_or_else(Vec::new, |d| runs_from(&self.text(), d, LexState::default()));
+            let runs = match self.lang {
+                Language::Sql(d) => runs_from(&self.text(), d, LexState::default()),
+                Language::Mongo => datarig_core::mongo::split::split(&self.text()),
+            };
             self.whole_runs = Some((self.version, runs));
         }
         self.whole_runs.as_ref().map_or(&[], |(_, r)| r)
@@ -164,9 +195,18 @@ impl Editor {
     /// byte range in the text (to the end of its `;`) and its body. Found in lines around the
     /// cursor, taking more lines until the answer cannot depend on text outside them. In SQL
     /// Server text, the `GO` batch under the cursor ([`Editor::whole_runs`]): a variable lives
-    /// for its batch.
+    /// for its batch. In MongoDB text, the balanced top-level `{...}` command under the cursor.
     pub fn current_statement(&mut self) -> Option<(usize, usize, String)> {
-        let dialect = self.lang.sql_dialect()?;
+        let dialect = match self.lang {
+            Language::Sql(d) => d,
+            Language::Mongo => {
+                let c = self.offset();
+                let runs = self.whole_runs();
+                let st = runs[statement_at(runs, c)?];
+                let body = self.slice(self.pos_bytes(st.start), self.pos_bytes(st.end));
+                return Some((st.start, st.end, body));
+            }
+        };
         if runs_need_whole_text(dialect) {
             let c = self.offset();
             let runs = self.whole_runs();

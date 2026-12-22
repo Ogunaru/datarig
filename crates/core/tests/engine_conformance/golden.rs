@@ -139,7 +139,7 @@ fn risk_rules_on_every_engine() {
             EngineId::MySql | EngineId::MariaDb => (Fact::Known(()), Fact::No(Why::NotOnEngine)),
             // Read-only profiles do not open on SQL Server.
             EngineId::SqlServer => (Fact::No(Why::NotBuilt), Fact::No(Why::NotOnEngine)),
-            EngineId::Sqlite => (Fact::No(Why::NotOnEngine), Fact::No(Why::NotOnEngine)),
+            EngineId::Sqlite | EngineId::MongoDb => (Fact::No(Why::NotOnEngine), Fact::No(Why::NotOnEngine)),
         };
         assert_eq!((risk.read_only_calls(), risk.read_only_extensions()), (functions, extensions), "{id:?}");
         for (sql, again) in [("SELECT 1", true), ("SELECT random()", false), ("DELETE FROM t", false)] {

@@ -16,7 +16,7 @@ pub mod tunnel;
 
 use crate::engine::{self, Expected};
 use crate::secret::{PasswordSource, SourceKind};
-use crate::tls::{TlsFile, TlsMode, TlsProblem, TlsSettings};
+use crate::tls::{FileProblem, TlsFile, TlsMode, TlsProblem, TlsSettings};
 use serde::{Deserialize, Deserializer};
 use std::fmt;
 use uuid::Uuid;
@@ -86,13 +86,45 @@ fn redact(s: &str) -> &'static str {
     if s.is_empty() { "<unset>" } else { "<redacted>" }
 }
 
-/// A raw DSN string may still carry `user:<password>@host` (kept as-is when it has extra
-/// parameters, see [`ConnectionConfig::dsn`]); mask just that span for `Debug`, same as the
-/// form's DSN field does on screen ([`dsn::secret_span`]).
+/// A raw DSN string may still carry `user:<password>@host` or secret query parameters such as
+/// MongoDB's `tlsCertificateKeyFilePassword=<pw>` (kept as-is when it has extra parameters, see
+/// [`ConnectionConfig::dsn`]); mask those spans for `Debug` and unparseable-DSN fallbacks.
 fn redact_dsn(text: &str) -> String {
-    match dsn::secret_span(text) {
+    let masked = match dsn::secret_span(text) {
         Some((start, end)) => format!("{}{}{}", &text[..start], "<redacted>", &text[end..]),
         None => text.to_string(),
+    };
+    let Some(q) = masked.find('?') else {
+        return masked;
+    };
+    let (prefix, rest) = masked.split_at(q + 1);
+    let (query, frag) = match rest.find('#') {
+        Some(f) => (&rest[..f], &rest[f..]),
+        None => (rest, ""),
+    };
+    let mut changed = false;
+    let mut out = String::with_capacity(masked.len());
+    out.push_str(prefix);
+    for (i, part) in query.split('&').enumerate() {
+        if i > 0 {
+            out.push('&');
+        }
+        if let Some((k, v)) = part.split_once('=')
+            && k.eq_ignore_ascii_case("tlsCertificateKeyFilePassword")
+            && !v.is_empty()
+        {
+            out.push_str(k);
+            out.push_str("=<redacted>");
+            changed = true;
+        } else {
+            out.push_str(part);
+        }
+    }
+    if changed {
+        out.push_str(frag);
+        out
+    } else {
+        masked
     }
 }
 
@@ -381,12 +413,15 @@ impl ConnectionConfig {
     /// Password-free DSN of the fields (what the profile list and form show).
     pub fn display_dsn(&self) -> String {
         if let Some(d) = &self.dsn {
+            if let Ok(m) = mongo_uri::parse(d) {
+                return format_mongo_display_dsn(&m);
+            }
             return match dsn::parse(d) {
                 Ok(mut p) => {
                     p.password = None;
                     dsn::format(&p)
                 }
-                Err(_) => d.clone(),
+                Err(_) => redact_dsn(d),
             };
         }
         let scheme = self.scheme();
@@ -397,10 +432,10 @@ impl ConnectionConfig {
             host: self.host.clone(),
             port: Some(self.port),
             database: self.database.clone(),
-            // MySQL and SQL Server URLs take no parameters: their TLS settings are fields only.
+            // MySQL, SQL Server and MongoDB URLs take no PostgreSQL TLS parameters here.
             params: match scheme {
                 dsn::Scheme::Postgres => self.tls_params(),
-                dsn::Scheme::MySql | dsn::Scheme::SqlServer => Vec::new(),
+                dsn::Scheme::MySql | dsn::Scheme::SqlServer | dsn::Scheme::MongoDb => Vec::new(),
             },
         })
     }
@@ -434,10 +469,19 @@ impl ConnectionConfig {
             p.map_or(h.clone(), |p| format!("{h}:{p}"))
         };
         match &self.dsn {
-            Some(d) => match dsn::parse(d) {
-                Ok(p) => (host_port(&p.host, p.port), p.database.clone(), p.param("sslmode").unwrap_or("").to_string()),
-                Err(_) => (d.clone(), String::new(), String::new()),
-            },
+            Some(d) => {
+                if let Ok(m) = mongo_uri::parse(d) {
+                    let hosts = m.hosts.iter().map(|h| host_port(&h.host, h.port)).collect::<Vec<_>>().join(",");
+                    let ssl = mongo_endpoint_ssl(&m, &self.sslmode);
+                    return (hosts, m.database, ssl);
+                }
+                match dsn::parse(d) {
+                    Ok(p) => {
+                        (host_port(&p.host, p.port), p.database.clone(), p.param("sslmode").unwrap_or("").to_string())
+                    }
+                    Err(_) => (redact_dsn(d), String::new(), String::new()),
+                }
+            }
             None => (host_port(&self.host, Some(self.port)), self.database.clone(), self.sslmode.clone()),
         }
     }
@@ -482,30 +526,69 @@ impl ConnectionConfig {
     }
 
     /// The profile's TLS settings, checked ([`TlsSettings::new`]): from its fields, and for a
-    /// PostgreSQL profile kept as a DSN, from the DSN's own parameters (`sslmode`,
-    /// `sslrootcert`, `sslcert`, `sslkey`, in a URL or in `key=value` form), each over the
-    /// field of the same name.
+    /// PostgreSQL or MongoDB profile kept as a DSN, from the DSN's own TLS parameters over the
+    /// fields of the same name.
     pub fn tls(&self) -> Result<TlsSettings, TlsProblem> {
         let scheme = self.scheme();
         let pinned = self.server_public_key_file.as_deref().is_some_and(|k| !k.trim().is_empty());
         let mut mode = self.sslmode.clone();
         let mut files = [self.sslrootcert.clone(), self.sslcert.clone(), self.sslkey.clone()];
-        if let (dsn::Scheme::Postgres, Some(text)) = (scheme, &self.dsn) {
-            // A URL's parameters, also of one with several hosts; a `key=value` string's pairs.
-            let params = match dsn::is_url(text) {
-                true => dsn::parse(text).map(|d| d.params).ok().or_else(|| dsn::url_params(text)),
-                false => dsn::conninfo(text).map(|c| c.into_iter().map(|p| (p.key, p.value)).collect()),
-            };
-            let params = params.ok_or(TlsProblem::DsnUnreadable)?;
-            for (k, v) in params {
-                match k.as_str() {
-                    "sslmode" => mode = v,
-                    "sslrootcert" => files[0] = Some(v),
-                    "sslcert" => files[1] = Some(v),
-                    "sslkey" => files[2] = Some(v),
-                    _ => {}
+        match (scheme, &self.dsn) {
+            (dsn::Scheme::Postgres, Some(text)) => {
+                // A URL's parameters, also of one with several hosts; a `key=value` string's pairs.
+                let params = match dsn::is_url(text) {
+                    true => dsn::parse(text).map(|d| d.params).ok().or_else(|| dsn::url_params(text)),
+                    false => dsn::conninfo(text).map(|c| c.into_iter().map(|p| (p.key, p.value)).collect()),
+                };
+                let params = params.ok_or(TlsProblem::DsnUnreadable)?;
+                for (k, v) in params {
+                    match k.as_str() {
+                        "sslmode" => mode = v,
+                        "sslrootcert" => files[0] = Some(v),
+                        "sslcert" => files[1] = Some(v),
+                        "sslkey" => files[2] = Some(v),
+                        _ => {}
+                    }
                 }
             }
+            (dsn::Scheme::MongoDb, Some(text)) => {
+                let uri = mongo_uri::parse(text).map_err(|_| TlsProblem::DsnUnreadable)?;
+                if uri.params.iter().any(|(k, v)| k.eq_ignore_ascii_case("tlsCertificateKeyFilePassword") && !v.is_empty())
+                {
+                    let key_path =
+                        uri.param("tlsCertificateKeyFile").or(self.sslkey.as_deref()).unwrap_or("").to_string();
+                    return Err(TlsProblem::File {
+                        file: TlsFile::Key,
+                        path: key_path,
+                        problem: FileProblem::Encrypted,
+                    });
+                }
+                if let Some(ca) = uri.param("tlsCAFile").filter(|s| !s.trim().is_empty()) {
+                    files[0] = Some(ca.to_string());
+                }
+                if let Some(ck) = uri.param("tlsCertificateKeyFile").filter(|s| !s.trim().is_empty()) {
+                    files[1] = Some(ck.to_string());
+                    files[2] = Some(ck.to_string());
+                }
+                let has_tls_param = uri.param("tls").is_some() || uri.param("ssl").is_some();
+                let insecure = uri.param("tlsInsecure").is_some_and(|v| v.eq_ignore_ascii_case("true"))
+                    || uri.param("tlsAllowInvalidCertificates").is_some_and(|v| v.eq_ignore_ascii_case("true"));
+                let allow_invalid_hostnames =
+                    uri.param("tlsAllowInvalidHostnames").is_some_and(|v| v.eq_ignore_ascii_case("true"));
+                if !uri.effective_tls() {
+                    if has_tls_param || mode.trim().is_empty() {
+                        mode = "disable".to_string();
+                    }
+                } else if insecure {
+                    mode = "require".to_string();
+                    files[0] = None;
+                } else if allow_invalid_hostnames {
+                    mode = "verify-ca".to_string();
+                } else if mode.trim().is_empty() || mode.trim().eq_ignore_ascii_case("disable") {
+                    mode = "verify-full".to_string();
+                }
+            }
+            _ => {}
         }
         let [ca, cert, key] = &files;
         TlsSettings::new(scheme, &mode, [ca.as_deref(), cert.as_deref(), key.as_deref()], pinned)
@@ -564,6 +647,73 @@ pub fn is_loopback(host: &str) -> bool {
     let host = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')).unwrap_or(host);
     host.eq_ignore_ascii_case("localhost")
         || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.to_canonical().is_loopback())
+}
+
+/// Format a parsed MongoDB URI for display, always omitting passwords and
+/// `tlsCertificateKeyFilePassword`.
+fn format_mongo_display_dsn(uri: &mongo_uri::MongoUri) -> String {
+    let mut s = String::from(if uri.srv { "mongodb+srv://" } else { "mongodb://" });
+    if !uri.user.is_empty() {
+        s.push_str(&encode_uri_component(&uri.user));
+        s.push('@');
+    }
+    for (i, h) in uri.hosts.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        if h.host.contains(':') {
+            s.push_str(&format!("[{}]", h.host));
+        } else {
+            s.push_str(&h.host);
+        }
+        if let Some(p) = h.port {
+            s.push_str(&format!(":{p}"));
+        }
+    }
+    let visible_params: Vec<&(String, String)> =
+        uri.params.iter().filter(|(k, _)| !k.eq_ignore_ascii_case("tlsCertificateKeyFilePassword")).collect();
+    if !uri.database.is_empty() || !visible_params.is_empty() {
+        s.push('/');
+        s.push_str(&encode_uri_component(&uri.database));
+    }
+    for (i, (k, v)) in visible_params.iter().enumerate() {
+        s.push(if i == 0 { '?' } else { '&' });
+        s.push_str(&encode_uri_component(k));
+        s.push('=');
+        s.push_str(&encode_uri_component(v));
+    }
+    s
+}
+
+fn encode_uri_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn mongo_endpoint_ssl(uri: &mongo_uri::MongoUri, profile_sslmode: &str) -> String {
+    let has_tls_param = uri.param("tls").is_some() || uri.param("ssl").is_some();
+    if !uri.effective_tls() {
+        return if has_tls_param { "disable".to_string() } else { profile_sslmode.to_string() };
+    }
+    let insecure = uri.param("tlsInsecure").is_some_and(|v| v.eq_ignore_ascii_case("true"))
+        || uri.param("tlsAllowInvalidCertificates").is_some_and(|v| v.eq_ignore_ascii_case("true"));
+    let allow_invalid_hostnames = uri.param("tlsAllowInvalidHostnames").is_some_and(|v| v.eq_ignore_ascii_case("true"));
+    if insecure {
+        "require".to_string()
+    } else if allow_invalid_hostnames {
+        "verify-ca".to_string()
+    } else if has_tls_param || profile_sslmode.trim().is_empty() {
+        "verify-full".to_string()
+    } else {
+        profile_sslmode.to_string()
+    }
 }
 
 #[cfg(test)]

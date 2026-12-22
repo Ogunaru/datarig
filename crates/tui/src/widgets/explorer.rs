@@ -139,7 +139,7 @@ fn row_parts(app: &App, row: &Row) -> Vec<(String, Style)> {
                 vec![(text.to_string(), fg(th.fg_dim).add_modifier(Modifier::ITALIC))]
             }
             (Some(c), n) if is_structure(*n) => structure_parts(app, (&c.tree, &c.keys), *n),
-            (Some(c), _) => node_parts(app, &c.tree, *n),
+            (Some(c), _) => node_parts(app, &c.tree, object_terms(app, *id), *n),
             (None, _) => Vec::new(),
         },
         // The server's databases, the profile's own first and marked.
@@ -173,7 +173,7 @@ fn row_parts(app: &App, row: &Row) -> Vec<(String, Style)> {
                 vec![(app.i18n.label(Label::TreeLoading).to_string(), fg(th.fg_dim).add_modifier(Modifier::ITALIC))]
             }
             (Some(a), n) if is_structure(*n) => structure_parts(app, (&a.tree, &a.keys), *n),
-            (Some(a), _) => node_parts(app, &a.tree, *n),
+            (Some(a), _) => node_parts(app, &a.tree, object_terms(app, *id), *n),
         },
         RowKind::ScriptsHeader => {
             let n = app.script_list.iter().filter(|e| !e.folder).count();
@@ -381,8 +381,13 @@ fn tunnel_parts(app: &App, id: datarig_core::profile::tunnel::TunnelId) -> Vec<(
     parts
 }
 
+/// What the explorer calls the primary relation group for profile `id` (`Tables` vs `Collections`).
+fn object_terms(app: &App, id: datarig_core::profile::ProfileId) -> datarig_core::engine::ObjectTerms {
+    app.profile_language(Some(id)).engine().spec().catalogue.object_terms()
+}
+
 /// A node of a schema tree: its icon with icons on, then its label.
-fn node_parts(app: &App, tree: &Tree, n: Node) -> Vec<(String, Style)> {
+fn node_parts(app: &App, tree: &Tree, terms: datarig_core::engine::ObjectTerms, n: Node) -> Vec<(String, Style)> {
     let th = theme::cur();
     let icon = match n {
         _ if !app.icons_on() => None,
@@ -406,7 +411,7 @@ fn node_parts(app: &App, tree: &Tree, n: Node) -> Vec<(String, Style)> {
         let text = [(name, Style::new().fg(th.fg)), (types, Style::new().fg(th.fg_muted))];
         return icon.into_iter().chain(text).collect();
     }
-    let label = tree.label(n, &app.i18n);
+    let label = tree.label(n, &app.i18n, terms);
     match icon {
         // A group's icon is as muted as its name; a schema's and an object's in the accent, as
         // a database's.
@@ -1020,20 +1025,21 @@ pub(crate) fn line_preview(app: &App) -> Option<String> {
         let key = app.key_for(Action::Explorer(ExplorerAction::Refresh), Ctx::Explorer);
         return Some(app.i18n.msg(&Msg::TreeChangingReason { count: tree.changing(i, g) as u64, key }).to_string());
     }
+    let terms = datarig_core::engine::ObjectTerms::Tables;
     if let (Node::Object(..), Some(stats)) = (n, row_stats(app, &row)) {
-        return Some(format!("{}{}{}", tree.label(n, &app.i18n).0, " ".repeat(STATS_GAP), full_stats(app, stats)));
+        return Some(format!("{}{}{}", tree.label(n, &app.i18n, terms).0, " ".repeat(STATS_GAP), full_stats(app, stats)));
     }
     match n {
         // Whole, as the narrow explorer cuts them.
         Node::Routine(i, k, j) => return tree.routine(i, k, j).map(routine_full),
-        Node::RoutinesError(_) => return Some(tree.label(n, &app.i18n).0),
+        Node::RoutinesError(_) => return Some(tree.label(n, &app.i18n, terms).0),
         Node::Routines(i, k) if tree.schemas.get(i)?.routines.of_extensions_alone(k).is_none() => {}
         // Which extensions.
         Node::ExtensionRoutines(i, k) | Node::Routines(i, k) => {
             let list = tree.schemas.get(i).map_or(&[][..], |s| s.routines.list(k));
             let names: std::collections::BTreeSet<&str> = list.iter().filter_map(|r| r.extension.as_deref()).collect();
             let names: Vec<&str> = names.into_iter().collect();
-            return Some(format!("{}: {}", tree.label(n, &app.i18n).0, names.join(", ")));
+            return Some(format!("{}: {}", tree.label(n, &app.i18n, terms).0, names.join(", ")));
         }
         Node::ChangingRoutines(i, k) => {
             let count = tree.schemas.get(i).map_or(0, |s| s.routines.changing(k)) as u64;

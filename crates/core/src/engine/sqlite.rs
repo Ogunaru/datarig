@@ -6,9 +6,9 @@
 use super::{
     CancelRules, CatalogueRules, CountInTx, DdlOfIndex, DdlRules, DdlToConsole, EditRules, EngineFacts, EngineId,
     EngineSpec, ExportRules, Fact, FilterCalls, FilterShape, FilterSql, FilterSyntax, FormFields, GroupParts,
-    InputRules, Like, NameMatch, NullSafe, OpenVerdict, PlanRules, PresetSettings, READ_ONLY_NOT_PROVEN, ReadOnlyProof,
-    ResultTables, RiskRules, RoutinesShownTo, ServerFacts, SessionRules, SortRules, Support, TextRules, Transport,
-    TxRules, TxStatement, TxVerdict, TypedName, ValueRules, Why,
+    InputRules, Like, NameMatch, NullSafe, ObjectTerms, OpenVerdict, PlanRules, PresetSettings, READ_ONLY_NOT_PROVEN,
+    ReadOnlyProof, ResultTables, RiskRules, RoutinesShownTo, ServerFacts, SessionRules, SortRules, Support, TextRules,
+    Transport, TxRules, TxStatement, TxVerdict, TypedName, ValueRules, Why,
 };
 use crate::driver::{
     ColumnMeta, EditFormat, ExplainFormat, Hierarchy, ReadIn, ServerMessage, SessionRole, SessionValues, StorageClass,
@@ -58,7 +58,7 @@ pub static SPEC: EngineSpec = EngineSpec {
 
 /// The engine-only fields of the profile form: none, a file has no server's settings (its form
 /// shows the file's path in place of a server's fields).
-const SQLITE_FORM: FormFields = FormFields { statement_cache: false, server_key: false };
+const SQLITE_FORM: FormFields = FormFields { statement_cache: false, server_key: false, startup_sql: true };
 
 /// Which plan format SQLite gives: `EXPLAIN QUERY PLAN` on every version of the library, known
 /// or not (it is older than every version datarig is built with). Never measured: the plan
@@ -70,9 +70,11 @@ impl PlanRules for SqlitePlan {
         match &f.detail {
             EngineFacts::Sqlite(_) => Fact::Known(ExplainFormat::SqliteQueryPlan),
             // Never the facts of a SQLite session.
-            EngineFacts::Postgres(_) | EngineFacts::MySql(_) | EngineFacts::MariaDb(_) | EngineFacts::SqlServer(_) => {
-                Fact::Unknown(Why::EnginesDisagree)
-            }
+            EngineFacts::Postgres(_)
+            | EngineFacts::MySql(_)
+            | EngineFacts::MariaDb(_)
+            | EngineFacts::SqlServer(_)
+            | EngineFacts::MongoDb(_) => Fact::Unknown(Why::EnginesDisagree),
         }
     }
 
@@ -458,6 +460,11 @@ impl CatalogueRules for SqliteCatalogue {
     fn origins_of_one_table_only(&self) -> bool {
         false
     }
+
+    /// Relational tables.
+    fn object_terms(&self) -> ObjectTerms {
+        ObjectTerms::Tables
+    }
 }
 
 /// How SQLite's DDL is shown: the file's own `CREATE` text.
@@ -547,9 +554,11 @@ impl EditRules for SqliteEdits {
         match &f.detail {
             EngineFacts::Sqlite(_) => Fact::Known(EditFormat::Sqlite),
             // Never the facts of a SQLite session.
-            EngineFacts::Postgres(_) | EngineFacts::MySql(_) | EngineFacts::MariaDb(_) | EngineFacts::SqlServer(_) => {
-                Fact::Unknown(Why::EnginesDisagree)
-            }
+            EngineFacts::Postgres(_)
+            | EngineFacts::MySql(_)
+            | EngineFacts::MariaDb(_)
+            | EngineFacts::SqlServer(_)
+            | EngineFacts::MongoDb(_) => Fact::Unknown(Why::EnginesDisagree),
         }
     }
 

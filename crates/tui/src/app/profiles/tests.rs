@@ -436,6 +436,10 @@ fn the_form_shows_each_engines_fields() {
             "[SslMode, TlsCa, TlsCert, TlsKey, Environment, SessionPreset, SessionSql, Color, Icon, Folder, Test, \
              Save, Cancel]",
         ),
+        server(
+            "mongodb",
+            "[SslMode, TlsCa, TlsCert, TlsKey, Environment, Color, Icon, Folder, Test, Save, Cancel]",
+        ),
         server("redis", pg),
         server("elasticsearch", pg),
     ]
@@ -449,7 +453,7 @@ fn the_form_shows_each_engines_fields() {
 fn a_new_profile_starts_in_prefer() {
     let f = ProfileForm::new_profile();
     assert_eq!(f.driver, 0);
-    assert_eq!(f.drivers_enabled, [true, false, false, false, false, false, false]);
+    assert_eq!(f.drivers_enabled, [true, false, false, false, false, false, false, false]);
     assert_eq!(f.tls_mode(), TlsMode::Prefer);
     assert_eq!(f.to_profile().sslmode, "prefer");
 }
@@ -538,8 +542,8 @@ fn the_form_shows_a_sql_server_row_and_reads_its_url() {
         assert_eq!(f.to_profile().driver, key);
     }
     let mut f = ProfileForm::new_profile();
-    // The app has every driver of the list's first five rows (the form is told which).
-    f.drivers_enabled = std::array::from_fn(|i| i < 5);
+    // The app has every driver of the list's first six rows (the form is told which).
+    f.drivers_enabled = std::array::from_fn(|i| i < 6);
     f.set_dsn("mssql://sa@db.example:1444/shop", |_| false);
     assert_eq!(DRIVERS[f.driver].0, "sqlserver");
     assert_eq!((f.host.text(), f.port.text(), f.database.text(), f.user.text()), ("db.example", "1444", "shop", "sa"));
@@ -557,4 +561,133 @@ fn the_form_shows_a_sql_server_row_and_reads_its_url() {
     );
     assert_eq!(crate::icons::for_driver("sqlserver"), "\u{e82e}", "nf-dev-microsoftsqlserver");
     assert_eq!(crate::icons::for_driver("mssql"), "\u{e82e}");
+}
+
+/// A MongoDB profile: row selection, hidden Startup SQL fields, `Prefer` rejected in TLS cycling
+/// and direct picks, blank user allowed for unauthenticated replica sets, and icon.
+#[test]
+fn the_form_handles_mongodb_tls_startup_sql_and_blank_user() {
+    for key in ["mongodb", "mongo"] {
+        let c = ConnectionConfig { driver: key.into(), ..ConnectionConfig::default() };
+        let f = ProfileForm::from_profile(&c, String::new(), None);
+        assert_eq!(DRIVERS[f.driver], ("mongodb", "MongoDB"), "{key}");
+        assert_eq!(f.to_profile().driver, key);
+    }
+    // Switching a new profile (which starts in Postgres `prefer`) to MongoDB drops `prefer`.
+    let mut f = ProfileForm::new_profile();
+    f.drivers_enabled = std::array::from_fn(|i| i < 6);
+    f.pick(Field::Driver, 5);
+    assert_eq!(DRIVERS[f.driver].0, "mongodb");
+    assert_eq!(f.port.text(), "27017");
+    assert_eq!(f.tls_mode(), TlsMode::Disable, "MongoDB never keeps Postgres prefer");
+
+    // Startup SQL fields are hidden on MongoDB.
+    f.section = Section::Advanced;
+    let adv = f.fields();
+    assert!(!adv.contains(&Field::SessionPreset));
+    assert!(!adv.contains(&Field::SessionSql));
+
+    // Cycling SSL mode skips `Prefer`, and `pick(SslMode, Prefer)` is ignored.
+    f.pick(Field::SslMode, TlsMode::Prefer.index());
+    assert_eq!(f.tls_mode(), TlsMode::Disable);
+    focus(&mut f, Field::SslMode);
+    f.key(&KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    assert_eq!(f.tls_mode(), TlsMode::Require);
+    f.key(&KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+    assert_eq!(f.tls_mode(), TlsMode::Disable);
+
+    // Unauthenticated local replica set: blank User is allowed on MongoDB.
+    f.name.set("local-rs");
+    f.host.set("127.0.0.1");
+    f.port.set("57019");
+    f.user.set("");
+    f.attempted = true;
+    assert_eq!(f.errors(|_| false), Vec::new());
+    assert_eq!(crate::icons::for_driver("mongodb"), "\u{e7a4}", "nf-dev-mongodb");
+    assert_eq!(crate::icons::for_driver("mongo"), "\u{e7a4}");
+}
+
+/// MongoDB `mongodb+srv://`, multi-host seedlists, and query parameters (`authSource`,
+/// `replicaSet`, `directConnection`, `loadBalanced`, `tls`) survive form round-trips without
+/// leaking passwords into `dsn`.
+#[test]
+fn mongodb_uris_preserve_srv_multihost_and_params_round_trip() {
+    // 1. Atlas mongodb+srv:// URI: blank port allowed, defaults TLS to verify-full, strips password.
+    let mut f = ProfileForm::new_profile();
+    f.drivers_enabled = std::array::from_fn(|i| i < 6);
+    f.set_dsn(
+        "mongodb+srv://atlas_user:s3cr3t@cluster0.example.mongodb.net/shop?authSource=admin&retryWrites=true",
+        |_| false,
+    );
+    assert_eq!(f.dsn_problem, None);
+    assert_eq!(DRIVERS[f.driver].0, "mongodb");
+    assert_eq!(f.host.text(), "cluster0.example.mongodb.net");
+    assert_eq!(f.port.text(), "", "SRV URIs forbid ports");
+    assert_eq!(f.user.text(), "atlas_user");
+    assert_eq!(f.password.text(), "s3cr3t");
+    assert_eq!(f.database.text(), "shop");
+    assert_eq!(f.tls_mode(), TlsMode::VerifyFull);
+    assert!(!f.dsn.text().contains("s3cr3t"), "password stripped from DSN");
+    assert_eq!(
+        f.dsn.text(),
+        "mongodb+srv://atlas_user@cluster0.example.mongodb.net/shop?authSource=admin&retryWrites=true"
+    );
+    f.attempted = true;
+    assert_eq!(f.errors(|_| false), Vec::new(), "blank port is valid for mongodb+srv://");
+
+    let saved = f.to_profile();
+    assert_eq!(
+        saved.dsn.as_deref(),
+        Some("mongodb+srv://atlas_user@cluster0.example.mongodb.net/shop?authSource=admin&retryWrites=true")
+    );
+    assert_eq!(saved.tls().unwrap().mode, TlsMode::VerifyFull);
+
+    // Reopen saved profile: edited() stays false and round-trip is identical.
+    let mut reopened = ProfileForm::from_profile(&saved, "s3cr3t".into(), Some(0));
+    reopened.mark_opened();
+    assert!(!reopened.edited());
+    assert_eq!(reopened.port.text(), "");
+    assert_eq!(reopened.tls_mode(), TlsMode::VerifyFull);
+    assert_eq!(reopened.to_profile().dsn, saved.dsn);
+
+    // 2. Multi-host replica set URI with query params.
+    let mut f2 = ProfileForm::new_profile();
+    f2.drivers_enabled = std::array::from_fn(|i| i < 6);
+    f2.set_dsn(
+        "mongodb://app:pw@h1.example:27017,h2.example:27018/shop?replicaSet=rs0&authSource=admin&tls=true",
+        |_| false,
+    );
+    assert_eq!(f2.dsn_problem, None);
+    assert_eq!(f2.host.text(), "h1.example");
+    assert_eq!(f2.port.text(), "27017");
+    assert_eq!(f2.password.text(), "pw");
+    assert_eq!(f2.tls_mode(), TlsMode::VerifyFull);
+    assert_eq!(
+        f2.dsn.text(),
+        "mongodb://app@h1.example:27017,h2.example:27018/shop?replicaSet=rs0&authSource=admin&tls=true"
+    );
+
+    // Editing database keeps multi-host and query params intact.
+    focus(&mut f2, Field::Database);
+    clear(&mut f2);
+    typ(&mut f2, "analytics");
+    assert_eq!(
+        f2.dsn.text(),
+        "mongodb://app@h1.example:27017,h2.example:27018/analytics?replicaSet=rs0&authSource=admin&tls=true"
+    );
+    let saved2 = f2.to_profile();
+    assert_eq!(
+        saved2.dsn.as_deref(),
+        Some("mongodb://app@h1.example:27017,h2.example:27018/analytics?replicaSet=rs0&authSource=admin&tls=true")
+    );
+    assert_eq!(saved2.tls().unwrap().mode, TlsMode::VerifyFull);
+
+    // Changing SSL mode to disable strips conflicting `tls=true` so `ConnectionConfig::tls()` agrees.
+    f2.pick(Field::SslMode, TlsMode::Disable.index());
+    let saved3 = f2.to_profile();
+    assert_eq!(
+        saved3.dsn.as_deref(),
+        Some("mongodb://app@h1.example:27017,h2.example:27018/analytics?replicaSet=rs0&authSource=admin")
+    );
+    assert_eq!(saved3.tls().unwrap().mode, TlsMode::Disable);
 }

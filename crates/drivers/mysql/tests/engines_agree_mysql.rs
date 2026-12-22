@@ -314,7 +314,9 @@ fn as_reference_but_dollar_quotes(run: &Run, reference: &Run, what: &str) {
 fn as_direct_but_the_greetings_language(run: &Run, direct: &Run, greeting: EngineId, what: &str) {
     let dialect = match greeting {
         EngineId::MariaDb => "Sql(MariaDb(",
-        EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => "Sql(MySql(",
+        EngineId::MySql | EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => {
+            "Sql(MySql("
+        }
     };
     let words = direct.outcome.as_ref().unwrap_or_else(|e| panic!("{what}: straight to the server: {e}"));
     let want: Vec<String> = words
@@ -353,7 +355,9 @@ fn words_of(engine: EngineId, v: Version) -> (Option<ExplainFormat>, Option<Edit
             if v >= Version::new(8, 1, 0) { DollarQuotes::Read } else { DollarQuotes::NotRead },
         ),
         EngineId::MariaDb => (Some(ExplainFormat::MariaDbJson), Some(EditFormat::MariaDb), DollarQuotes::NotRead),
-        EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer => (None, None, DollarQuotes::NotRead),
+        EngineId::Postgres | EngineId::Sqlite | EngineId::SqlServer | EngineId::MongoDb => {
+            (None, None, DollarQuotes::NotRead)
+        }
     }
 }
 

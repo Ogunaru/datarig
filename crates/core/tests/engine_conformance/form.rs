@@ -3,16 +3,16 @@
 //! (`EngineSpec::form`). No answer depends on the server's version.
 
 use crate::Case;
-use crate::Engine::{self, MariaDb, MySql, Pg, Sqlite};
+use crate::Engine::{self, MariaDb, MongoDb, MySql, Pg, Sqlite};
 
 /// `EngineSpec::language` of engine `e`.
 pub fn language(e: Engine, _: &()) -> String {
-    format!("{:?}", e.dialect().engine().spec().language)
+    format!("{:?}", e.engine().spec().language)
 }
 
 /// `EngineSpec::form` of engine `e`.
 pub fn form(e: Engine, _: &()) -> String {
-    format!("{:?}", e.dialect().engine().spec().form)
+    format!("{:?}", e.engine().spec().form)
 }
 
 pub fn language_cases() -> Vec<Case<()>> {
@@ -31,6 +31,7 @@ pub fn language_cases() -> Vec<Case<()>> {
             ),
             (Sqlite, "Sql(Sqlite)"),
             (Engine::SqlServer, "Sql(Mssql)"),
+            (MongoDb, "Mongo"),
         ],
     }]
 }
@@ -40,11 +41,12 @@ pub fn form_cases() -> Vec<Case<()>> {
         name: "the profile form's engine-only fields",
         input: (),
         expect: &[
-            (Pg, "FormFields { statement_cache: true, server_key: false }"),
-            (MySql, "FormFields { statement_cache: false, server_key: true }"),
-            (MariaDb, "FormFields { statement_cache: false, server_key: true }"),
-            (Sqlite, "FormFields { statement_cache: false, server_key: false }"),
-            (Engine::SqlServer, "FormFields { statement_cache: false, server_key: false }"),
+            (Pg, "FormFields { statement_cache: true, server_key: false, startup_sql: true }"),
+            (MySql, "FormFields { statement_cache: false, server_key: true, startup_sql: true }"),
+            (MariaDb, "FormFields { statement_cache: false, server_key: true, startup_sql: true }"),
+            (Sqlite, "FormFields { statement_cache: false, server_key: false, startup_sql: true }"),
+            (Engine::SqlServer, "FormFields { statement_cache: false, server_key: false, startup_sql: true }"),
+            (MongoDb, "FormFields { statement_cache: false, server_key: false, startup_sql: false }"),
         ],
     }]
 }

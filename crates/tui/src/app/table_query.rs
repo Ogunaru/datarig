@@ -742,6 +742,12 @@ impl App {
         if self.tab_busy(id) {
             return self.flash_busy();
         }
+        if self.tab_language(id) == datarig_core::sql::dialect::Language::Mongo {
+            let Some(table) = self.tabs.get(id).and_then(|t| t.doc.table.clone()) else { return };
+            let cmd = table.query_in(datarig_core::sql::dialect::Language::Mongo);
+            self.run_in(id, vec![cmd]);
+            return;
+        }
         let (Some(name), Some(target)) = (self.table_name(id), self.table_target(id)) else { return };
         q.source = query::Source::Table(name.clone());
         if q.filter.as_ref().is_some_and(|f| f.text.trim().is_empty()) {
@@ -837,6 +843,13 @@ impl App {
     /// else the draft's (checked as Enter checks it, its unchecked functions asked about first,
     /// `y` opening it `to`). `None` when refused (said, as Enter says it) or asked about.
     pub(super) fn table_sql_to_open(&mut self, id: TabId, to: OpenIn) -> Option<String> {
+        if self.tab_language(id) == datarig_core::sql::dialect::Language::Mongo {
+            return self
+                .tabs
+                .get(id)
+                .and_then(|t| t.doc.table.as_ref())
+                .map(|t| t.query_in(datarig_core::sql::dialect::Language::Mongo));
+        }
         let tq = self.table_query(id)?;
         if let Some(s) = tq.shown_run() {
             // With its cap written, so that running it reads the rows the tab shows.

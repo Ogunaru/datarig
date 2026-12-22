@@ -141,6 +141,7 @@ impl ServerFacts {
             EngineFacts::MariaDb(_) => EngineId::MariaDb,
             EngineFacts::Sqlite(_) => EngineId::Sqlite,
             EngineFacts::SqlServer(_) => EngineId::SqlServer,
+            EngineFacts::MongoDb(_) => EngineId::MongoDb,
         }
     }
 
@@ -150,7 +151,10 @@ impl ServerFacts {
     pub fn reports_disagree(&self) -> bool {
         match &self.detail {
             EngineFacts::MySql(my) | EngineFacts::MariaDb(my) => my.greeting != self.engine(),
-            EngineFacts::Postgres(_) | EngineFacts::Sqlite(_) | EngineFacts::SqlServer(_) => false,
+            EngineFacts::Postgres(_)
+            | EngineFacts::Sqlite(_)
+            | EngineFacts::SqlServer(_)
+            | EngineFacts::MongoDb(_) => false,
         }
     }
 
@@ -171,6 +175,7 @@ pub enum EngineFacts {
     MariaDb(MyFacts),
     Sqlite(SqliteFacts),
     SqlServer(MssqlFacts),
+    MongoDb(MongoFacts),
 }
 
 /// What only a PostgreSQL server has.
@@ -180,6 +185,10 @@ pub struct PgFacts {}
 /// What only a SQLite library has.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SqliteFacts {}
+
+/// What only a MongoDB server has.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MongoFacts {}
 
 /// What only a SQL Server server has, as `SERVERPROPERTY` answered at connect (`None`: not
 /// read, or not answered).

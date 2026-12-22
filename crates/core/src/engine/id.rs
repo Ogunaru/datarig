@@ -9,6 +9,7 @@ pub enum EngineId {
     MariaDb,
     Sqlite,
     SqlServer,
+    MongoDb,
 }
 
 /// The engines a profile's driver name allows before any server answered.

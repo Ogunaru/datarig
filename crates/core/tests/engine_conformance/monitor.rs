@@ -81,6 +81,7 @@ pub fn route_of(e: Engine, flavour: &Flavour) -> String {
         MariaDb => mariadb_format(*flavour),
         Engine::Sqlite => return none(EngineId::Sqlite),
         Engine::SqlServer => return none(EngineId::SqlServer),
+        Engine::MongoDb => return none(EngineId::MongoDb),
         other => panic!("{other:?} is not a column of the monitor routes table"),
     };
     let r = match route(&format) {
@@ -111,6 +112,7 @@ pub fn route_cases() -> Vec<Case<Flavour>> {
                 (MariaDb, "Standard | fallback none | grants [\"CONNECTION ADMIN\"] | service []"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -131,6 +133,7 @@ pub fn route_cases() -> Vec<Case<Flavour>> {
                 ),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -148,6 +151,7 @@ pub fn route_cases() -> Vec<Case<Flavour>> {
                 (MariaDb, "Standard | fallback none | grants [\"CONNECTION ADMIN\"] | service []"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -163,6 +167,7 @@ pub fn route_cases() -> Vec<Case<Flavour>> {
                 (MariaDb, "Standard | fallback none | grants [\"CONNECTION ADMIN\"] | service []"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -177,6 +182,7 @@ pub fn route_cases() -> Vec<Case<Flavour>> {
                 (MariaDb, "Standard | fallback none | grants [\"CONNECTION ADMIN\"] | service []"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -194,6 +200,7 @@ pub fn route_cases() -> Vec<Case<Flavour>> {
                 (MariaDb, "Standard | fallback none | grants [\"CONNECTION ADMIN\"] | service []"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
     ]
@@ -215,6 +222,7 @@ pub fn acts_of(e: Engine, flavour: &Flavour) -> String {
         MariaDb => (mariadb_format(*flavour), MARIADB_MONITOR),
         Engine::Sqlite => return none(EngineId::Sqlite),
         Engine::SqlServer => return none(EngineId::SqlServer),
+        Engine::MongoDb => return none(EngineId::MongoDb),
         other => panic!("{other:?} is not a column of the monitor actions table"),
     };
     let answer = |r: Result<_, Why>| match r {
@@ -235,6 +243,7 @@ pub fn acts_cases() -> Vec<Case<Flavour>> {
             (MariaDb, "registry Ok | own rules Ok"),
             (Sqlite, NO_MONITOR),
             (Engine::SqlServer, "No(NotBuilt)"),
+            (Engine::MongoDb, "No(NotBuilt)"),
         ],
     };
     vec![
@@ -298,6 +307,7 @@ pub fn term_of(e: Engine, field: &&'static str) -> String {
         MariaDb => EngineId::MariaDb,
         Engine::Sqlite => EngineId::Sqlite,
         Engine::SqlServer => EngineId::SqlServer,
+        Engine::MongoDb => EngineId::MongoDb,
         other => panic!("{other:?} is not a column of the monitor terms table"),
     };
     let rules = match &id.spec().monitor {
@@ -324,6 +334,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Id"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -335,6 +346,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "ReadOnlyFlag"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -346,6 +358,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "NumberThenProduct"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -357,6 +370,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "All"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -368,6 +382,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "StatementsAndCommands"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -379,6 +394,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "true"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -390,6 +406,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "false"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -401,6 +418,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Named"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -412,6 +430,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Receiver"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -423,6 +442,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Heartbeat"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -434,6 +454,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "true"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -445,6 +466,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Applier"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -456,6 +478,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "true"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -467,6 +490,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "true"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -478,6 +502,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Fetched"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
         Case {
@@ -489,6 +514,7 @@ pub fn term_cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "ClientUserState"),
                 (Sqlite, "No(NotOnEngine)"),
                 (Engine::SqlServer, "No(NotBuilt)"),
+                (Engine::MongoDb, "No(NotBuilt)"),
             ],
         },
     ]
@@ -534,6 +560,7 @@ pub fn row_lock_waits(e: Engine, version: &u32) -> String {
         }
         Engine::Sqlite | Engine::SqliteVersionUnknown => return none(EngineId::Sqlite),
         Engine::SqlServer | Engine::SqlServerVersionUnknown => return none(EngineId::SqlServer),
+        Engine::MongoDb | Engine::MongoDbVersionUnknown => return none(EngineId::MongoDb),
         _ => {}
     }
     let MonitorFormat::MySql(base) = mysql(Flavour::Standard) else { unreachable!("a MySQL format") };
@@ -575,6 +602,8 @@ pub fn row_lock_wait_cases() -> Vec<Case<u32>> {
             (Engine::SqliteVersionUnknown, NO_MONITOR),
             (Engine::SqlServer, "No(NotBuilt)"),
             (Engine::SqlServerVersionUnknown, "No(NotBuilt)"),
+            (Engine::MongoDb, "No(NotBuilt)"),
+            (Engine::MongoDbVersionUnknown, "No(NotBuilt)"),
         ]),
     };
     vec![

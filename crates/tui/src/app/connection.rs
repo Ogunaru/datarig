@@ -895,7 +895,9 @@ impl App {
         how: OpenTable,
     ) -> TabId {
         let table = super::tabs::TableRef { schema: schema.to_string(), name: name.to_string() };
-        let context = self.session_context(id, database, None);
+        let ctx_schema = (self.profile_language(Some(id)) == datarig_core::sql::dialect::Language::Mongo)
+            .then(|| schema.to_string());
+        let context = self.session_context(id, database, ctx_schema);
         self.open_table_in(id, context, table, how)
     }
 
@@ -931,7 +933,7 @@ impl App {
             }
             return t;
         }
-        let query = self.profile_language(Some(id)).sql_dialect().map_or_else(String::new, |d| table.query(d));
+        let query = table.query_in(self.profile_language(Some(id)));
         self.leave_tab();
         let tab = self.tabs.open(TabKind::Table, Some(id), Editor::new(&query));
         self.sync_tab_language(tab);

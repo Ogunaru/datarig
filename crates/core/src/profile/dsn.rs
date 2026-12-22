@@ -19,6 +19,8 @@ pub enum Scheme {
     MySql,
     /// `sqlserver://`, `mssql://`.
     SqlServer,
+    /// `mongodb://`.
+    MongoDb,
 }
 
 impl Scheme {
@@ -28,6 +30,7 @@ impl Scheme {
             Self::Postgres => "postgres://",
             Self::MySql => "mysql://",
             Self::SqlServer => "sqlserver://",
+            Self::MongoDb => "mongodb://",
         }
     }
 
@@ -37,6 +40,7 @@ impl Scheme {
             Self::Postgres => 5432,
             Self::MySql => 3306,
             Self::SqlServer => 1433,
+            Self::MongoDb => 27017,
         }
     }
 }
@@ -142,6 +146,7 @@ pub fn parse(input: &str) -> Result<Dsn, DsnError> {
         ("mariadb://", Scheme::MySql),
         ("sqlserver://", Scheme::SqlServer),
         ("mssql://", Scheme::SqlServer),
+        ("mongodb://", Scheme::MongoDb),
     ];
     let (rest, scheme) =
         schemes.iter().find_map(|(p, k)| Some((strip_prefix_ci(s, p)?, *k))).ok_or(DsnError::Scheme)?;

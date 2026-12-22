@@ -2,21 +2,20 @@
 //! (`Classifier::tx_step`), with the risk flags it reads; and what the engine's transaction
 //! rules say of it (`TxRules::statement`).
 
-use crate::Engine::{MariaDb, MySql, Pg, Sqlite};
+use crate::Engine::{MariaDb, MongoDb, MySql, Pg, Sqlite};
 use crate::{Case, Engine};
 use datarig_core::engine::TxStatement;
-use datarig_core::sql::dialect::{Dialect, Language};
+use datarig_core::sql::dialect::Language;
 use datarig_core::sql::risk::Classifier;
 
 /// The step of `sql` on `e`, and whether it commits the open transaction, may not run in one or
 /// adds a value to an enum.
 pub fn step(e: Engine, sql: &&'static str) -> String {
-    step_in(e.dialect(), sql)
+    step_lang(e.language(), sql)
 }
 
-/// [`step`] on a session of dialect `d`.
-pub fn step_in(d: Dialect, sql: &str) -> String {
-    let lang = Language::Sql(d);
+/// [`step`] on a session of language `lang`.
+pub fn step_lang(lang: Language, sql: &str) -> String {
     let step = Classifier::new(lang).tx_step(sql);
     let risk = Classifier::classify_once(lang, sql);
     format!(
@@ -24,6 +23,8 @@ pub fn step_in(d: Dialect, sql: &str) -> String {
         risk.implicit_commit, risk.no_tx_block, risk.adds_enum_value
     )
 }
+
+const MONGO_STEP: &str = "Outside implicit_commit=false no_tx_block=false adds_enum_value=false";
 
 pub fn cases() -> Vec<Case<&'static str>> {
     vec![
@@ -36,6 +37,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "ReadOutside implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "ReadOutside implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "ReadOutside implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -47,6 +49,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "ReadOutside implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "ReadOutside implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "ReadOutside implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -58,6 +61,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "ReadOutside implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -69,6 +73,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -80,6 +85,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -91,6 +97,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Outside implicit_commit=true no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -102,6 +109,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Outside implicit_commit=true no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -113,6 +121,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -124,6 +133,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Outside implicit_commit=true no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -135,6 +145,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Outside implicit_commit=true no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Outside implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -146,6 +157,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Outside implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Outside implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Outside implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -157,6 +169,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Outside implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -168,6 +181,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "ReadOutside implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -179,6 +193,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "ReadOutside implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "ReadOutside implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -190,6 +205,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Outside implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -201,6 +217,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "ReadOutside implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -212,6 +229,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -223,6 +241,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Outside implicit_commit=true no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -234,6 +253,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
         Case {
@@ -245,6 +265,7 @@ pub fn cases() -> Vec<Case<&'static str>> {
                 (MariaDb, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Sqlite, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
                 (Engine::SqlServer, "Opens implicit_commit=false no_tx_block=false adds_enum_value=false"),
+                (MongoDb, MONGO_STEP),
             ],
         },
     ]
@@ -259,14 +280,14 @@ pub struct TxInput {
 }
 
 /// What the engine's transaction rules say of the statement of `input` on `e`
-/// (`TxRules::statement`), its step and risk read by a fresh classifier of `e`'s dialect.
+/// (`TxRules::statement`), its step and risk read by a fresh classifier of `e`'s language.
 pub fn verdict(e: Engine, input: &TxInput) -> String {
-    let d = e.dialect();
-    let mut c = Classifier::new(Language::Sql(d));
+    let lang = e.language();
+    let mut c = Classifier::new(lang);
     let step = c.tx_step(input.sql);
     let risk = c.classify(input.sql);
     let s = TxStatement { sql: input.sql, risk: &risk, step, open: input.open, manual: input.manual };
-    let v = d.engine().spec().tx.statement(&s);
+    let v = e.engine().spec().tx.statement(&s);
     format!("refused={:?} ask={:?} notes={:?} ends_tx={}", v.refused, v.ask, v.notes, v.ends_tx)
 }
 
@@ -283,6 +304,7 @@ pub fn statement_cases() -> Vec<Case<TxInput>> {
                 (MariaDb, NOTHING),
                 (Sqlite, "refused=None ask=None notes=[] ends_tx=false"),
                 (Engine::SqlServer, "refused=None ask=None notes=[] ends_tx=false"),
+                (MongoDb, NOTHING),
             ],
         },
         Case {
@@ -294,6 +316,7 @@ pub fn statement_cases() -> Vec<Case<TxInput>> {
                 (MariaDb, NOTHING),
                 (Sqlite, "refused=None ask=None notes=[] ends_tx=false"),
                 (Engine::SqlServer, "refused=None ask=None notes=[] ends_tx=false"),
+                (MongoDb, NOTHING),
             ],
         },
         Case {
@@ -305,6 +328,7 @@ pub fn statement_cases() -> Vec<Case<TxInput>> {
                 (MariaDb, NOTHING),
                 (Sqlite, "refused=None ask=None notes=[] ends_tx=false"),
                 (Engine::SqlServer, "refused=None ask=None notes=[] ends_tx=false"),
+                (MongoDb, NOTHING),
             ],
         },
         Case {
@@ -316,6 +340,7 @@ pub fn statement_cases() -> Vec<Case<TxInput>> {
                 (MariaDb, "refused=None ask=Some(ImplicitCommit) notes=[] ends_tx=true"),
                 (Sqlite, "refused=None ask=None notes=[] ends_tx=false"),
                 (Engine::SqlServer, "refused=None ask=None notes=[] ends_tx=false"),
+                (MongoDb, NOTHING),
             ],
         },
         Case {
@@ -327,6 +352,7 @@ pub fn statement_cases() -> Vec<Case<TxInput>> {
                 (MariaDb, "refused=None ask=None notes=[] ends_tx=true"),
                 (Sqlite, "refused=None ask=None notes=[] ends_tx=false"),
                 (Engine::SqlServer, "refused=None ask=None notes=[] ends_tx=false"),
+                (MongoDb, NOTHING),
             ],
         },
         Case {
@@ -338,6 +364,7 @@ pub fn statement_cases() -> Vec<Case<TxInput>> {
                 (MariaDb, "refused=None ask=None notes=[MysqlDdl] ends_tx=true"),
                 (Sqlite, "refused=None ask=None notes=[] ends_tx=false"),
                 (Engine::SqlServer, "refused=None ask=None notes=[] ends_tx=false"),
+                (MongoDb, NOTHING),
             ],
         },
         Case {
@@ -349,6 +376,7 @@ pub fn statement_cases() -> Vec<Case<TxInput>> {
                 (MariaDb, NOTHING),
                 (Sqlite, "refused=None ask=None notes=[] ends_tx=false"),
                 (Engine::SqlServer, "refused=None ask=None notes=[] ends_tx=false"),
+                (MongoDb, NOTHING),
             ],
         },
         Case {
@@ -360,6 +388,7 @@ pub fn statement_cases() -> Vec<Case<TxInput>> {
                 (MariaDb, NOTHING),
                 (Sqlite, "refused=None ask=None notes=[] ends_tx=false"),
                 (Engine::SqlServer, "refused=None ask=None notes=[] ends_tx=false"),
+                (MongoDb, NOTHING),
             ],
         },
         Case {
@@ -371,6 +400,7 @@ pub fn statement_cases() -> Vec<Case<TxInput>> {
                 (MariaDb, "refused=Some(LockTables) ask=None notes=[] ends_tx=false"),
                 (Sqlite, "refused=None ask=None notes=[] ends_tx=false"),
                 (Engine::SqlServer, "refused=None ask=None notes=[] ends_tx=false"),
+                (MongoDb, NOTHING),
             ],
         },
         Case {
@@ -382,6 +412,7 @@ pub fn statement_cases() -> Vec<Case<TxInput>> {
                 (MariaDb, "refused=None ask=None notes=[] ends_tx=true"),
                 (Sqlite, "refused=None ask=None notes=[] ends_tx=false"),
                 (Engine::SqlServer, "refused=None ask=None notes=[] ends_tx=false"),
+                (MongoDb, NOTHING),
             ],
         },
         Case {
@@ -393,6 +424,7 @@ pub fn statement_cases() -> Vec<Case<TxInput>> {
                 (MariaDb, "refused=None ask=Some(ImplicitCommit) notes=[] ends_tx=true"),
                 (Sqlite, "refused=None ask=None notes=[] ends_tx=false"),
                 (Engine::SqlServer, "refused=None ask=None notes=[] ends_tx=false"),
+                (MongoDb, NOTHING),
             ],
         },
         Case {
@@ -404,6 +436,7 @@ pub fn statement_cases() -> Vec<Case<TxInput>> {
                 (MariaDb, NOTHING),
                 (Sqlite, "refused=None ask=None notes=[] ends_tx=false"),
                 (Engine::SqlServer, "refused=None ask=None notes=[] ends_tx=false"),
+                (MongoDb, NOTHING),
             ],
         },
     ]

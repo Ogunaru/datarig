@@ -66,6 +66,9 @@ fn a_driver_name_in_mixed_case_shows_its_engines_icon() {
     for driver in ["sqlite", "SQLite", "sqlite3"] {
         assert_eq!(for_driver(driver), "\u{e7c4}", "{driver:?}: nf-dev-sqlite");
     }
+    for driver in ["mongodb", "MongoDB", "mongo"] {
+        assert_eq!(for_driver(driver), "\u{e7a4}", "{driver:?}: nf-dev-mongodb");
+    }
     for driver in ["Redis", "Elasticsearch", "ORACLE", "oracle", "sqlite 3", "", " mysql", "mysql ", "my sql", "pg9"] {
         assert_eq!(for_driver(driver), UNKNOWN_DRIVER, "{driver:?}");
     }
@@ -304,6 +307,15 @@ fn type_categories_follow_the_type_name() {
         ("json", Json),
         ("JSONB", Json),
         ("uuid", Uuid),
+        ("objectId", Uuid),
+        ("int32", Number),
+        ("int64", Number),
+        ("long", Number),
+        ("decimal128", Number),
+        ("object", Json),
+        ("document", Json),
+        ("array", Array),
+        ("binData", Binary),
         ("bytea", Binary),
         ("bit varying(8)", Binary),
         ("integer[]", Array),
