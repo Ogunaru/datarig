@@ -1,8 +1,8 @@
 //! MongoDB connection establishment: Atlas DNS SRV/TXT discovery, TCP / SSH-tunnel dialing,
 //! byte-0 TLS via `datarig_tls::Connector` (with dialed-host SNI), `hello` handshake, replica-set
-//! primary discovery, `SCRAM-SHA-256` authentication, and `buildInfo`.
+//! primary discovery, `SCRAM-SHA-256` / `SCRAM-SHA-1` authentication, and `buildInfo`.
 
-use crate::scram;
+use crate::scram::{self, ScramMechanism};
 use crate::target::{DEFAULT_PORT, Target};
 use crate::wire::{self, MIN_WIRE_VERSION, MongoServerError, WireLimits};
 use bson::{Bson, Document, doc};
@@ -35,6 +35,7 @@ pub(crate) struct HelloInfo {
     pub(crate) primary: Option<String>,
     pub(crate) hosts: Vec<String>,
     pub(crate) has_service_id: bool,
+    pub(crate) sasl_supported_mechs: Vec<String>,
 }
 
 /// An active, authenticated MongoDB connection over `BoxedStream`.
@@ -216,8 +217,9 @@ pub(crate) fn join_txt_chunks(chunks: &[Box<[u8]>]) -> Result<String, DbError> {
     Ok(joined)
 }
 
-/// Connect, perform `hello` + optional RS primary discovery, authenticate with `SCRAM-SHA-256`,
-/// and fetch `buildInfo`. Returns `(DbError, is_auth)` on failure.
+/// Connect, perform `hello` + optional RS primary discovery, authenticate with negotiated SCRAM
+/// (`SCRAM-SHA-256` or `SCRAM-SHA-1`), and fetch `buildInfo`. Returns `(DbError, is_auth)` on
+/// failure.
 pub(crate) async fn open(
     target: &Target,
     dialer: Option<&DialerRef>,
@@ -226,12 +228,14 @@ pub(crate) async fn open(
     let mut resolved = target.clone();
     resolve_srv(&mut resolved).await.map_err(|e| (e, false))?;
 
-    let effective_app_name = resolved
-        .app_name
-        .as_deref()
-        .filter(|s| !s.is_empty())
-        .or_else(|| (!app_name.is_empty()).then_some(app_name))
-        .unwrap_or("datarig");
+    let effective_app_name = clamp_app_name(
+        resolved
+            .app_name
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .or_else(|| (!app_name.is_empty()).then_some(app_name))
+            .unwrap_or("datarig"),
+    );
 
     let mut conn = if resolved.direct_connection || resolved.load_balanced {
         let seed = &resolved.hosts[0];
@@ -242,13 +246,14 @@ pub(crate) async fn open(
         discover_primary(&resolved, dialer, effective_app_name).await.map_err(|e| (e, false))?
     };
 
-    // Authenticate with SCRAM-SHA-256 when a username is configured.
+    // Authenticate with negotiated SCRAM mechanism when a username is configured.
     if !resolved.user.is_empty() {
         let password = match &resolved.password {
             Some(pw) => pw.as_str(),
             None => return Err((DbError::PasswordNeeded, true)),
         };
-        scram::authenticate(&mut conn, &resolved.auth_source, &resolved.user, password).await?;
+        let mechanism = negotiate_scram_mechanism(resolved.auth_mechanism, &conn.hello);
+        scram::authenticate(&mut conn, mechanism, &resolved.auth_source, &resolved.user, password).await?;
     }
 
     // Best-effort buildInfo for server version facts.
@@ -353,7 +358,8 @@ async fn dial_and_hello(
         version_text: None,
     };
 
-    let hello_doc = send_hello(&mut conn, app_name, target.load_balanced).await?;
+    let sasl_user = (!target.user.is_empty()).then(|| format!("{}.{}", target.auth_source, target.user));
+    let hello_doc = send_hello(&mut conn, app_name, target.load_balanced, sasl_user.as_deref()).await?;
     let info = parse_hello(&hello_doc)?;
 
     if info.max_wire_version < MIN_WIRE_VERSION {
@@ -409,7 +415,12 @@ fn map_tcp_error(e: &io::Error) -> DbError {
     }
 }
 
-async fn send_hello(conn: &mut MongoConn, app_name: &str, load_balanced: bool) -> Result<Document, DbError> {
+async fn send_hello(
+    conn: &mut MongoConn,
+    app_name: &str,
+    load_balanced: bool,
+    sasl_user: Option<&str>,
+) -> Result<Document, DbError> {
     let client_doc = doc! {
         "application": { "name": app_name },
         "driver": { "name": "datarig", "version": env!("CARGO_PKG_VERSION") },
@@ -423,20 +434,54 @@ async fn send_hello(conn: &mut MongoConn, app_name: &str, load_balanced: bool) -
     if load_balanced {
         cmd.insert("loadBalanced", true);
     }
+    if let Some(su) = sasl_user {
+        cmd.insert("saslSupportedMechs", su);
+    }
 
     match conn.run_command("admin", &cmd).await {
         Ok(reply) => Ok(reply),
         Err(CommandError::Server(s)) if s.code == Some(MongoServerError::COMMAND_NOT_FOUND) && !load_balanced => {
             // Legacy MongoDB 3.6–4.4 fallback (`isMaster`).
-            let legacy = doc! {
+            let mut legacy = doc! {
                 "isMaster": 1i32,
                 "helloOk": true,
                 "client": client_doc,
             };
+            if let Some(su) = sasl_user {
+                legacy.insert("saslSupportedMechs", su);
+            }
             conn.run_command("admin", &legacy).await.map_err(CommandError::into_db_error)
         }
         Err(e) => Err(e.into_db_error()),
     }
+}
+
+/// Choose the SCRAM mechanism per the MongoDB Authentication Specification:
+/// explicit `authMechanism` wins; otherwise use `SCRAM-SHA-256` only when advertised in
+/// `hello.saslSupportedMechs`, falling back to `SCRAM-SHA-1`.
+pub(crate) fn negotiate_scram_mechanism(explicit: Option<ScramMechanism>, hello: &HelloInfo) -> ScramMechanism {
+    if let Some(mech) = explicit {
+        return mech;
+    }
+    if hello.sasl_supported_mechs.iter().any(|m| m.eq_ignore_ascii_case("SCRAM-SHA-256")) {
+        ScramMechanism::Sha256
+    } else {
+        ScramMechanism::Sha1
+    }
+}
+
+/// Clamp `client.application.name` to MongoDB's 128-byte UTF-8 handshake limit without splitting
+/// a multi-byte character.
+pub(crate) fn clamp_app_name(name: &str) -> &str {
+    const MAX_APP_NAME_BYTES: usize = 128;
+    if name.len() <= MAX_APP_NAME_BYTES {
+        return name;
+    }
+    let mut end = MAX_APP_NAME_BYTES;
+    while end > 0 && !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    &name[..end]
 }
 
 pub(crate) fn parse_hello(doc: &Document) -> Result<HelloInfo, DbError> {
@@ -461,6 +506,11 @@ pub(crate) fn parse_hello(doc: &Document) -> Result<HelloInfo, DbError> {
         .map(|arr| arr.iter().filter_map(Bson::as_str).map(str::to_string).collect())
         .unwrap_or_default();
     let has_service_id = doc.get("serviceId").is_some();
+    let sasl_supported_mechs = doc
+        .get_array("saslSupportedMechs")
+        .ok()
+        .map(|arr| arr.iter().filter_map(Bson::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
 
     Ok(HelloInfo {
         is_writable_primary,
@@ -471,6 +521,7 @@ pub(crate) fn parse_hello(doc: &Document) -> Result<HelloInfo, DbError> {
         primary,
         hosts,
         has_service_id,
+        sasl_supported_mechs,
     })
 }
 

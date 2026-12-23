@@ -54,3 +54,44 @@ fn replica_set_name_must_match_hello() {
     let matched = HelloInfo { set_name: Some("rs0".into()), ..HelloInfo::default() };
     validate_hello_constraints(&target, &matched).expect("matching setName");
 }
+
+#[test]
+fn parses_sasl_supported_mechs_from_hello() {
+    let doc = doc! {
+        "isWritablePrimary": true,
+        "maxWireVersion": 21i32,
+        "saslSupportedMechs": ["SCRAM-SHA-1", "SCRAM-SHA-256"],
+    };
+    let info = parse_hello(&doc).expect("parse hello");
+    assert_eq!(info.sasl_supported_mechs, vec!["SCRAM-SHA-1", "SCRAM-SHA-256"]);
+}
+
+#[test]
+fn negotiates_scram_mechanism_per_mongodb_auth_spec() {
+    let both = HelloInfo {
+        sasl_supported_mechs: vec!["SCRAM-SHA-1".into(), "SCRAM-SHA-256".into()],
+        ..HelloInfo::default()
+    };
+    let sha1_only = HelloInfo { sasl_supported_mechs: vec!["SCRAM-SHA-1".into()], ..HelloInfo::default() };
+    let empty = HelloInfo::default();
+
+    assert_eq!(negotiate_scram_mechanism(None, &both), ScramMechanism::Sha256);
+    assert_eq!(negotiate_scram_mechanism(None, &sha1_only), ScramMechanism::Sha1);
+    assert_eq!(negotiate_scram_mechanism(None, &empty), ScramMechanism::Sha1);
+
+    // Explicit authMechanism always overrides server advertisement.
+    assert_eq!(negotiate_scram_mechanism(Some(ScramMechanism::Sha1), &both), ScramMechanism::Sha1);
+    assert_eq!(negotiate_scram_mechanism(Some(ScramMechanism::Sha256), &sha1_only), ScramMechanism::Sha256);
+}
+
+#[test]
+fn clamps_app_name_to_128_utf8_bytes() {
+    assert_eq!(clamp_app_name("KorailLive"), "KorailLive");
+    let ascii = "a".repeat(200);
+    assert_eq!(clamp_app_name(&ascii).len(), 128);
+    // 3-byte Hangul characters: 42 * 3 = 126 <= 128, must not split the 43rd char.
+    let hangul = "가".repeat(50);
+    let clamped = clamp_app_name(&hangul);
+    assert_eq!(clamped.len(), 126);
+    assert_eq!(clamped.chars().count(), 42);
+}

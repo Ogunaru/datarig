@@ -1,6 +1,7 @@
 //! Connection target parsed from a [`ConnectionConfig`] (either a `mongodb://` / `mongodb+srv://`
 //! DSN or structured profile fields), with SSH tunnel, `loadBalanced`, and TLS validations.
 
+use crate::scram::ScramMechanism;
 use datarig_core::driver::DbError;
 use datarig_core::fault::Fault;
 use datarig_core::profile::ConnectionConfig;
@@ -24,6 +25,7 @@ pub(crate) struct Target {
     pub(crate) password: Option<String>,
     pub(crate) database: String,
     pub(crate) auth_source: String,
+    pub(crate) auth_mechanism: Option<ScramMechanism>,
     pub(crate) replica_set: Option<String>,
     pub(crate) direct_connection: bool,
     pub(crate) load_balanced: bool,
@@ -46,6 +48,7 @@ impl fmt::Debug for Target {
             .field("password", &pw)
             .field("database", &self.database)
             .field("auth_source", &self.auth_source)
+            .field("auth_mechanism", &self.auth_mechanism)
             .field("replica_set", &self.replica_set)
             .field("direct_connection", &self.direct_connection)
             .field("load_balanced", &self.load_balanced)
@@ -113,6 +116,14 @@ impl Target {
             .unwrap_or(DEFAULT_CONNECT_TIMEOUT);
         let socket_timeout = parse_opt_ms(uri.param("socketTimeoutMS"), "socketTimeoutMS")?;
         let auth_source = uri.auth_source().to_string();
+        let auth_mechanism = match uri.param("authMechanism").filter(|s| !s.is_empty()) {
+            Some(raw) => Some(ScramMechanism::parse(raw).ok_or_else(|| {
+                DbError::Settings(Fault::other(format!(
+                    "unsupported MongoDB authMechanism '{raw}' (supported: SCRAM-SHA-256, SCRAM-SHA-1)"
+                )))
+            })?),
+            None => None,
+        };
 
         // Over an SSH tunnel we must never re-dial RS members outside the single-host tunnel,
         // so directConnection is enforced unless loadBalanced was explicitly requested (which
@@ -130,6 +141,7 @@ impl Target {
             password: uri.password.clone(),
             database: uri.database.clone(),
             auth_source,
+            auth_mechanism,
             replica_set,
             direct_connection,
             load_balanced,

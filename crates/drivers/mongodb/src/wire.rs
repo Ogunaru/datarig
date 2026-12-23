@@ -76,6 +76,8 @@ impl MongoServerError {
     pub(crate) const COMMAND_NOT_FOUND: i32 = 59;
     /// MongoDB error code 11601: Interrupted.
     pub(crate) const INTERRUPTED: i32 = 11601;
+    /// MongoDB Atlas Proxy error code 8000: AtlasError (used for bad auth on shared tiers).
+    pub(crate) const ATLAS_ERROR: i32 = 8000;
 
     pub(crate) fn is_cancelled(&self) -> bool {
         matches!(self.code, Some(Self::MAX_TIME_MS_EXPIRED | Self::INTERRUPTED))
@@ -83,6 +85,7 @@ impl MongoServerError {
 
     pub(crate) fn is_auth_error(&self) -> bool {
         self.code == Some(Self::AUTHENTICATION_FAILED)
+            || (self.code == Some(Self::ATLAS_ERROR) && self.message.to_ascii_lowercase().contains("bad auth"))
     }
 
     pub(crate) fn into_db_error(self) -> DbError {

@@ -101,6 +101,17 @@ async fn ping_standalone_and_wrong_password() {
     assert!(info.server_version.starts_with("MongoDB "), "server_version: {}", info.server_version);
     assert_eq!(info.encryption, Encryption::Plain);
 
+    // Explicit SCRAM-SHA-1 and SCRAM-SHA-256 authMechanism query parameters must both work.
+    for mech in ["SCRAM-SHA-1", "SCRAM-SHA-256"] {
+        let sep = if url.contains('?') { '&' } else { '?' };
+        let mech_url = format!("{url}{sep}authMechanism={mech}");
+        let mech_info = MongoDriver
+            .ping(&cfg_for(&mech_url), Duration::from_secs(10), optional_dialer())
+            .await
+            .unwrap_or_else(|e| panic!("ping with authMechanism={mech} must succeed: {e:?}"));
+        assert_eq!(mech_info.identity.engine, Fact::Known(EngineId::MongoDb));
+    }
+
     // Wrong password must fail with AccessDenied.
     let bad_url = url.replace(":datarig@", ":wrong-password-zz@");
     let err = MongoDriver
