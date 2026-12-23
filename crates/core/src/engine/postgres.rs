@@ -47,7 +47,7 @@ pub static SPEC: EngineSpec = EngineSpec {
     form_key: "postgres",
     hierarchy: Hierarchy::DatabaseSchema,
     language: Language::Sql(Dialect::Postgres),
-    form: FormFields { statement_cache: true, server_key: false, startup_sql: true },
+    form: FormFields { statement_cache: true, server_key: false, startup_sql: true, mongo_uri: false },
     text: &PgText,
     risk: &PgRisk,
     tx: &PgTx,

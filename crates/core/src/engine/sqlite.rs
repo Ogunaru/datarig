@@ -58,7 +58,8 @@ pub static SPEC: EngineSpec = EngineSpec {
 
 /// The engine-only fields of the profile form: none, a file has no server's settings (its form
 /// shows the file's path in place of a server's fields).
-const SQLITE_FORM: FormFields = FormFields { statement_cache: false, server_key: false, startup_sql: true };
+const SQLITE_FORM: FormFields =
+    FormFields { statement_cache: false, server_key: false, startup_sql: true, mongo_uri: false };
 
 /// Which plan format SQLite gives: `EXPLAIN QUERY PLAN` on every version of the library, known
 /// or not (it is older than every version datarig is built with). Never measured: the plan

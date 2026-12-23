@@ -61,7 +61,8 @@ pub const LEGACY_FORM_SCHEME: Scheme = Scheme::Postgres;
 
 /// The engine-only fields the profile form shows for a driver name no engine serves: those of
 /// the URL form it keeps ([`LEGACY_FORM_SCHEME`]).
-pub const LEGACY_FORM_FIELDS: FormFields = FormFields { statement_cache: true, server_key: false, startup_sql: true };
+pub const LEGACY_FORM_FIELDS: FormFields =
+    FormFields { statement_cache: true, server_key: false, startup_sql: true, mongo_uri: false };
 
 impl EngineId {
     /// Every engine, in registry order.

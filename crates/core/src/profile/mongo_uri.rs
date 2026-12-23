@@ -202,7 +202,9 @@ pub fn validate_srv_target(srv_host: &str, target: &str) -> Result<(), MongoUriE
     if valid { Ok(()) } else { Err(mismatch()) }
 }
 
-fn validate_srv_host(host: &str) -> Result<(), MongoUriError> {
+/// Validate that `host` is a well-formed `mongodb+srv://` hostname (at least 3 dot-separated
+/// non-empty labels, no trailing dot, no whitespace).
+pub fn validate_srv_host(host: &str) -> Result<(), MongoUriError> {
     if host.is_empty() || host.ends_with('.') || host.contains(char::is_whitespace) {
         return Err(MongoUriError::SrvInvalidHost(host.to_string()));
     }

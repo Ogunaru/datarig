@@ -69,7 +69,8 @@ pub static SPEC: EngineSpec = EngineSpec {
 
 /// The engine-only fields of the profile form: none (TDS has no statement cache of the client's
 /// and no server key to pin).
-const MSSQL_FORM: FormFields = FormFields { statement_cache: false, server_key: false, startup_sql: true };
+const MSSQL_FORM: FormFields =
+    FormFields { statement_cache: false, server_key: false, startup_sql: true, mongo_uri: false };
 
 /// Which plan format SQL Server gives: the XML showplan on every version the driver works with
 /// (2017 on), known or not, and on Azure SQL Database and Managed Instance. Measured with

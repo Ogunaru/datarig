@@ -77,6 +77,8 @@ pub enum Field {
     /// The driver selector (Basic, first).
     Driver,
     Name,
+    /// MongoDB connection scheme toggle (`mongodb://` vs `mongodb+srv://`, Basic).
+    MongoSrv,
     Host,
     Port,
     User,
@@ -89,6 +91,8 @@ pub enum Field {
     /// The variable name of the `env` source.
     Env,
     Database,
+    /// MongoDB `appName` query parameter (Basic).
+    MongoAppName,
     Dsn,
     /// The database file of a file engine (SQLite): its only Basic field after the name.
     Path,
@@ -98,6 +102,9 @@ pub enum Field {
     TlsCa,
     TlsCert,
     TlsKey,
+    /// MongoDB `authSource` and `replicaSet` query parameters (Advanced).
+    MongoAuthSource,
+    MongoReplicaSet,
     /// The server-side statement cache, on or off (Advanced).
     StatementCache,
     /// MySQL: the server's public key file (Advanced).
@@ -156,9 +163,10 @@ pub enum Field {
 
 /// The fields of each section in the order `Tab` visits them, before the ones the source hides
 /// are left out ([`ProfileForm::fields`]). The buttons follow in both.
-pub const BASIC: [Field; 10] = [
+pub const BASIC: [Field; 12] = [
     Field::Driver,
     Field::Name,
+    Field::MongoSrv,
     Field::Host,
     Field::Port,
     Field::User,
@@ -167,12 +175,15 @@ pub const BASIC: [Field; 10] = [
     Field::Command,
     Field::Env,
     Field::Database,
+    Field::MongoAppName,
 ];
-pub const ADVANCED: [Field; 13] = [
+pub const ADVANCED: [Field; 15] = [
     Field::SslMode,
     Field::TlsCa,
     Field::TlsCert,
     Field::TlsKey,
+    Field::MongoAuthSource,
+    Field::MongoReplicaSet,
     Field::StatementCache,
     Field::ServerKey,
     Field::KeyRetrieval,
@@ -225,9 +236,10 @@ pub const SSH: [Field; 12] = [
 ];
 
 /// Every field with a label, for the width of the label column.
-pub const FIELDS: [Field; 25] = [
+pub const FIELDS: [Field; 29] = [
     Field::Driver,
     Field::Name,
+    Field::MongoSrv,
     Field::Host,
     Field::Port,
     Field::User,
@@ -236,12 +248,15 @@ pub const FIELDS: [Field; 25] = [
     Field::Command,
     Field::Env,
     Field::Database,
+    Field::MongoAppName,
     Field::Dsn,
     Field::Path,
     Field::SslMode,
     Field::TlsCa,
     Field::TlsCert,
     Field::TlsKey,
+    Field::MongoAuthSource,
+    Field::MongoReplicaSet,
     Field::StatementCache,
     Field::ServerKey,
     Field::KeyRetrieval,
@@ -300,6 +315,7 @@ impl Field {
         match self {
             Field::Driver => Label::FormFieldDriver,
             Field::Name => Label::FormFieldName,
+            Field::MongoSrv => Label::FormFieldMongoSrv,
             Field::Host => Label::FormFieldHost,
             Field::Port => Label::FormFieldPort,
             Field::User => Label::FormFieldUser,
@@ -308,10 +324,13 @@ impl Field {
             Field::Command => Label::FormFieldCommand,
             Field::Env => Label::FormFieldEnv,
             Field::Database => Label::FormFieldDatabase,
+            Field::MongoAppName => Label::FormFieldMongoAppName,
             Field::SslMode => Label::FormFieldSslmode,
             Field::TlsCa => Label::FormFieldTlsCa,
             Field::TlsCert => Label::FormFieldTlsCert,
             Field::TlsKey => Label::FormFieldTlsKey,
+            Field::MongoAuthSource => Label::FormFieldMongoAuthSource,
+            Field::MongoReplicaSet => Label::FormFieldMongoReplicaSet,
             Field::Dsn => Label::FormFieldDsn,
             Field::Path => Label::FormFieldPath,
             Field::StatementCache => Label::FormFieldStatementCache,
@@ -528,6 +547,12 @@ pub enum FieldError {
     SessionSql,
     /// A preset for another database than the profile's.
     SessionDbms,
+    /// `mongodb+srv://` host does not have at least 3 dot-separated labels.
+    SrvHost,
+    /// `mongodb+srv://` cannot be combined with an SSH tunnel.
+    SrvSsh,
+    /// MongoDB `appName` exceeds the 128-byte UTF-8 protocol limit.
+    AppNameTooLong,
 }
 
 impl FieldError {
@@ -558,6 +583,9 @@ impl FieldError {
             FieldError::SessionReserved => Label::ValidateSessionReserved,
             FieldError::SessionSql => Label::ValidateSessionSql,
             FieldError::SessionDbms => Label::ValidateSessionDbms,
+            FieldError::SrvHost => Label::ValidateSrvHost,
+            FieldError::SrvSsh => Label::ValidateSrvSsh,
+            FieldError::AppNameTooLong => Label::ValidateAppNameTooLong,
         }
     }
 }
@@ -675,6 +703,11 @@ pub struct ProfileForm {
     pub user: TextInput,
     pub password: TextInput,
     pub database: TextInput,
+    /// MongoDB `appName` (`?appName=...`), `authSource` (`?authSource=...`), and `replicaSet`
+    /// (`?replicaSet=...`) inputs kept in two-way sync with [`Self::mongo_uri`].
+    pub mongo_app_name: TextInput,
+    pub mongo_auth_source: TextInput,
+    pub mongo_replica_set: TextInput,
     pub dsn: TextInput,
     /// MongoDB URI extras (`mongodb+srv://`, additional hosts, query parameters) preserved
     /// across field edits and saved in `ConnectionConfig::dsn`.
@@ -876,6 +909,9 @@ impl ProfileForm {
             &self.user,
             &self.password,
             &self.database,
+            &self.mongo_app_name,
+            &self.mongo_auth_source,
+            &self.mongo_replica_set,
             &self.dsn,
             &self.path,
             &self.tls_ca,
@@ -1022,6 +1058,9 @@ impl ProfileForm {
             user: TextInput::new(&c.user),
             password: TextInput::new(&password),
             database: TextInput::new(&c.database),
+            mongo_app_name: TextInput::default(),
+            mongo_auth_source: TextInput::default(),
+            mongo_replica_set: TextInput::default(),
             dsn: TextInput::new(""),
             mongo_uri: MongoUriExtras::default(),
             path: TextInput::new(c.path.as_deref().unwrap_or("")),
@@ -1579,6 +1618,9 @@ impl ProfileForm {
         let after = self.scheme();
         if after != Scheme::MongoDb {
             self.mongo_uri = MongoUriExtras::default();
+            self.mongo_app_name.set("");
+            self.mongo_auth_source.set("");
+            self.mongo_replica_set.set("");
         }
         if before != after
             && (self.port_value() == Some(before.default_port()) || self.port.text().trim().is_empty())
@@ -1592,6 +1634,67 @@ impl ProfileForm {
         }
         self.sync_dsn();
         self.session_sql.set_dbms(self.profile_dbms());
+    }
+
+    /// Whether the MongoDB profile uses DNS SRV seedlist discovery (`mongodb+srv://`, Atlas).
+    pub fn mongo_srv(&self) -> bool {
+        self.mongo_uri.srv
+    }
+
+    /// Switch MongoDB connection mode between Standard (`mongodb://`) and Atlas / SRV
+    /// (`mongodb+srv://`), keeping port, TLS default, and DSN in sync.
+    fn toggle_mongo_srv(&mut self) {
+        if !self.form_fields().mongo_uri {
+            return;
+        }
+        self.mongo_uri.srv = !self.mongo_uri.srv;
+        if self.mongo_uri.srv {
+            self.port.set("");
+            self.mongo_uri.extra_hosts.clear();
+            // Atlas / SRV defaults TLS to verify-full; clear any explicit tls=false/ssl=false so
+            // toggling SRV on never leaves TLS silently disabled.
+            self.mongo_uri.params.retain(|(k, v)| {
+                !((k.eq_ignore_ascii_case("tls") || k.eq_ignore_ascii_case("ssl"))
+                    && v.eq_ignore_ascii_case("false"))
+            });
+            if self.sslmode_unset() || self.tls_mode() == TlsMode::Disable || self.tls_mode() == TlsMode::Prefer {
+                self.sslmode = TlsMode::VerifyFull.index();
+                self.unknown_sslmode = None;
+            }
+        } else {
+            if self.port.text().trim().is_empty() {
+                self.port.set(&Scheme::MongoDb.default_port().to_string());
+            }
+            if !self.sslmode_picked {
+                self.sslmode = TlsMode::default_for(Scheme::MongoDb, false).index();
+                self.unknown_sslmode = None;
+            }
+        }
+        self.sync_dsn();
+    }
+
+    /// Update or remove a single MongoDB URI query parameter (case-insensitively), keeping its
+    /// existing position when already present.
+    fn set_mongo_param(&mut self, key: &str, value: &str) {
+        let value = value.trim();
+        let first = self.mongo_uri.params.iter().position(|(k, _)| k.eq_ignore_ascii_case(key));
+        if value.is_empty() {
+            self.mongo_uri.params.retain(|(k, _)| !k.eq_ignore_ascii_case(key));
+            return;
+        }
+        if let Some(idx) = first {
+            self.mongo_uri.params[idx].1 = value.to_string();
+            let mut i = idx + 1;
+            while i < self.mongo_uri.params.len() {
+                if self.mongo_uri.params[i].0.eq_ignore_ascii_case(key) {
+                    self.mongo_uri.params.remove(i);
+                } else {
+                    i += 1;
+                }
+            }
+        } else {
+            self.mongo_uri.params.push((key.to_string(), value.to_string()));
+        }
     }
 
     /// Format a password-free MongoDB URI from the current form fields and preserved URI extras.
@@ -1736,6 +1839,9 @@ impl ProfileForm {
             }
         }
         self.mongo_uri = MongoUriExtras::default();
+        self.mongo_app_name.set("");
+        self.mongo_auth_source.set("");
+        self.mongo_replica_set.set("");
         self.dsn_problem = None;
         self.host.set(&d.host);
         self.port.set(&d.port.unwrap_or(d.scheme.default_port()).to_string());
@@ -1792,6 +1898,9 @@ impl ProfileForm {
         }
         self.user.set(&m.user);
         self.database.set(&m.database);
+        self.mongo_app_name.set(m.param("appName").unwrap_or(""));
+        self.mongo_auth_source.set(m.param("authSource").unwrap_or(""));
+        self.mongo_replica_set.set(m.param("replicaSet").unwrap_or(""));
         let had_key_pw = m.params.iter().any(|(k, _)| k.eq_ignore_ascii_case("tlsCertificateKeyFilePassword"));
         self.mongo_uri = MongoUriExtras {
             srv: m.srv,
@@ -1867,6 +1976,9 @@ impl ProfileForm {
             Field::Command => &mut self.command,
             Field::Env => &mut self.env,
             Field::Database => &mut self.database,
+            Field::MongoAppName => &mut self.mongo_app_name,
+            Field::MongoAuthSource => &mut self.mongo_auth_source,
+            Field::MongoReplicaSet => &mut self.mongo_replica_set,
             Field::Dsn => &mut self.dsn,
             Field::Path => &mut self.path,
             Field::ServerKey => &mut self.server_key,
@@ -1928,10 +2040,19 @@ impl ProfileForm {
             Section::Advanced | Section::Ssh => &ADVANCED,
         };
         let form = self.form_fields();
+        let hide_port = form.mongo_uri && self.mongo_uri.srv;
         let mut out: Vec<Field> = section
             .iter()
             .copied()
             .filter(|f| !matches!(f, Field::Password | Field::Command | Field::Env) || Some(*f) == shown)
+            .filter(|f| !hide_port || *f != Field::Port)
+            .filter(|f| {
+                form.mongo_uri
+                    || !matches!(
+                        f,
+                        Field::MongoSrv | Field::MongoAppName | Field::MongoAuthSource | Field::MongoReplicaSet
+                    )
+            })
             .filter(|f| form.statement_cache || *f != Field::StatementCache)
             .filter(|f| form.server_key || !matches!(f, Field::ServerKey | Field::KeyRetrieval))
             .filter(|f| form.startup_sql || !matches!(f, Field::SessionPreset | Field::SessionSql))
@@ -2226,6 +2347,21 @@ impl ProfileForm {
         match f {
             Field::Dsn => self.sync_fields(),
             Field::Host | Field::Port | Field::User | Field::Database => self.sync_dsn(),
+            Field::MongoAppName => {
+                let val = self.mongo_app_name.text().to_string();
+                self.set_mongo_param("appName", &val);
+                self.sync_dsn();
+            }
+            Field::MongoAuthSource => {
+                let val = self.mongo_auth_source.text().to_string();
+                self.set_mongo_param("authSource", &val);
+                self.sync_dsn();
+            }
+            Field::MongoReplicaSet => {
+                let val = self.mongo_replica_set.text().to_string();
+                self.set_mongo_param("replicaSet", &val);
+                self.sync_dsn();
+            }
             Field::TlsCa => {
                 if self.scheme() == Scheme::MongoDb {
                     self.mongo_uri.params.retain(|(k, _)| !k.eq_ignore_ascii_case("tlsCAFile"));
@@ -2281,6 +2417,12 @@ impl ProfileForm {
         if f == Field::SessionSql {
             return self.session_sql.paste(text);
         }
+        let trimmed = text.trim();
+        if matches!(f, Field::Dsn | Field::Host) && dsn::is_url(trimmed) {
+            self.dsn.set(trimmed);
+            self.after_edit(Field::Dsn);
+            return;
+        }
         if let Some(inp) = self.input_mut(f) {
             inp.insert_str(text);
             self.after_edit(f);
@@ -2313,6 +2455,9 @@ impl ProfileForm {
             }
             KeyCode::Left | KeyCode::Right | KeyCode::Char(' ') if self.focus == Field::Driver => {
                 self.cycle_driver(if k.code == KeyCode::Left { -1 } else { 1 })
+            }
+            KeyCode::Left | KeyCode::Right | KeyCode::Char(' ') if self.focus == Field::MongoSrv => {
+                self.toggle_mongo_srv()
             }
             KeyCode::Left | KeyCode::Right | KeyCode::Char(' ') if self.focus == Field::SslMode => {
                 self.cycle_sslmode(if k.code == KeyCode::Left { -1 } else { 1 })
@@ -2492,19 +2637,30 @@ impl ProfileForm {
             out.extend(self.preset_errors());
             return out;
         }
-        if self.attempted && self.host.text().trim().is_empty() {
-            out.push((Field::Host, FieldError::Required));
+        let srv_mongo = self.form_fields().mongo_uri && self.mongo_uri.srv;
+        let host = self.host.text().trim();
+        if host.is_empty() {
+            if self.attempted {
+                out.push((Field::Host, FieldError::Required));
+            }
+        } else if srv_mongo && mongo_uri::validate_srv_host(host).is_err() {
+            out.push((Field::Host, FieldError::SrvHost));
+        }
+        if srv_mongo && (self.ssh_enabled || self.ssh_preset.is_some()) {
+            out.push((Field::MongoSrv, FieldError::SrvSsh));
         }
         if self.attempted && self.scheme() != Scheme::MongoDb && self.user.text().trim().is_empty() {
             out.push((Field::User, FieldError::Required));
         }
-        let srv_mongo = self.scheme() == Scheme::MongoDb && self.mongo_uri.srv;
         if self.port.text().trim().is_empty() {
             if self.attempted && !srv_mongo {
                 out.push((Field::Port, FieldError::Required));
             }
-        } else if self.port_value().is_none() {
+        } else if !srv_mongo && self.port_value().is_none() {
             out.push((Field::Port, FieldError::Port));
+        }
+        if self.form_fields().mongo_uri && self.mongo_app_name.text().trim().len() > 128 {
+            out.push((Field::MongoAppName, FieldError::AppNameTooLong));
         }
         match self.source {
             SourceKind::Command => match command::split(self.command.text()) {

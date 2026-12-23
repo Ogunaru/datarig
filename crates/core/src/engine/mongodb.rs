@@ -53,7 +53,8 @@ pub static SPEC: EngineSpec = EngineSpec {
 
 /// The engine-only fields of the profile form: none (no statement cache, no server public key,
 /// and no Startup SQL).
-const MONGO_FORM: FormFields = FormFields { statement_cache: false, server_key: false, startup_sql: false };
+const MONGO_FORM: FormFields =
+    FormFields { statement_cache: false, server_key: false, startup_sql: false, mongo_uri: true };
 
 /// How MongoDB's command text is read.
 struct MongoText;

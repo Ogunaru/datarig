@@ -55,7 +55,8 @@ pub(super) fn session_readings(d: Dialect) -> Vec<Dialect> {
 }
 
 /// The family's engine-only fields of the profile form: the server key, no statement cache.
-pub(super) const FAMILY_FORM: FormFields = FormFields { statement_cache: false, server_key: true, startup_sql: true };
+pub(super) const FAMILY_FORM: FormFields =
+    FormFields { statement_cache: false, server_key: true, startup_sql: true, mongo_uri: false };
 
 /// How MySQL's and MariaDB's text is read.
 pub(super) struct FamilyText;

@@ -41,12 +41,12 @@ pub fn form_cases() -> Vec<Case<()>> {
         name: "the profile form's engine-only fields",
         input: (),
         expect: &[
-            (Pg, "FormFields { statement_cache: true, server_key: false, startup_sql: true }"),
-            (MySql, "FormFields { statement_cache: false, server_key: true, startup_sql: true }"),
-            (MariaDb, "FormFields { statement_cache: false, server_key: true, startup_sql: true }"),
-            (Sqlite, "FormFields { statement_cache: false, server_key: false, startup_sql: true }"),
-            (Engine::SqlServer, "FormFields { statement_cache: false, server_key: false, startup_sql: true }"),
-            (MongoDb, "FormFields { statement_cache: false, server_key: false, startup_sql: false }"),
+            (Pg, "FormFields { statement_cache: true, server_key: false, startup_sql: true, mongo_uri: false }"),
+            (MySql, "FormFields { statement_cache: false, server_key: true, startup_sql: true, mongo_uri: false }"),
+            (MariaDb, "FormFields { statement_cache: false, server_key: true, startup_sql: true, mongo_uri: false }"),
+            (Sqlite, "FormFields { statement_cache: false, server_key: false, startup_sql: true, mongo_uri: false }"),
+            (Engine::SqlServer, "FormFields { statement_cache: false, server_key: false, startup_sql: true, mongo_uri: false }"),
+            (MongoDb, "FormFields { statement_cache: false, server_key: false, startup_sql: false, mongo_uri: true }"),
         ],
     }]
 }

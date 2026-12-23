@@ -390,7 +390,34 @@ pub(crate) fn draw_profile_form(app: &mut App, area: Rect, buf: &mut Buffer) -> 
         n if form.fields().contains(&Field::SessionSql) => n as u16 + list_h - 1,
         n => n as u16,
     };
-    let buttons_row = if session_form { used_by_row + 2 } else { (used_by_row + 2).max(14).max(adv_rows + 3) };
+    let basic_rows: Vec<Option<Field>> =
+        if !tunnel_form && !env_form && !session_form && form.section == Section::Basic && !form.opens_file() {
+            let mongo = form.form_fields().mongo_uri;
+            let mut out = vec![Some(Field::Driver), Some(Field::Name)];
+            if mongo {
+                out.push(Some(Field::MongoSrv));
+            }
+            out.push(Some(Field::Host));
+            if !(mongo && form.mongo_srv()) {
+                out.push(Some(Field::Port));
+            }
+            out.push(Some(Field::User));
+            out.push(Some(Field::Source));
+            out.push(secret_field(form.source));
+            out.push(Some(Field::Database));
+            if mongo {
+                out.push(Some(Field::MongoAppName));
+            }
+            out
+        } else {
+            Vec::new()
+        };
+    let basic_buttons = if basic_rows.is_empty() { 0 } else { basic_rows.len() as u16 + 6 };
+    let buttons_row = if session_form {
+        used_by_row + 2
+    } else {
+        (used_by_row + 2).max(14).max(adv_rows + 3).max(basic_buttons)
+    };
     let rect = centered(area, w, buttons_row + 5);
     let inner = modal(rect, &title, &footer, buf);
     let iw = inner.width as usize;
@@ -471,16 +498,7 @@ pub(crate) fn draw_profile_form(app: &mut App, area: Rect, buf: &mut Buffer) -> 
             form.fields().into_iter().filter(|f| !f.is_button()).map(Some).collect()
         }
         Section::Basic if form.opens_file() => BASIC_FILE.into_iter().map(Some).collect(),
-        Section::Basic => vec![
-            Some(Field::Driver),
-            Some(Field::Name),
-            Some(Field::Host),
-            Some(Field::Port),
-            Some(Field::User),
-            Some(Field::Source),
-            secret_field(form.source),
-            Some(Field::Database),
-        ],
+        Section::Basic => basic_rows,
         Section::Ssh => form.ssh_fields().into_iter().map(Some).collect(),
         // The SSL mode and the statement cache are PostgreSQL's only, the server key file and key
         // retrieval MySQL's (`ProfileForm::fields`).
@@ -597,6 +615,20 @@ pub(crate) fn draw_profile_form(app: &mut App, area: Rect, buf: &mut Buffer) -> 
                         put(buf, inner.x + 1, ly, &i18n.label(label), label_w, label_style(false));
                         put(buf, x, ly, &value, room_from(x), style.bg(th.surface));
                     }
+                }
+                continue;
+            }
+            Field::MongoSrv => {
+                let state = if form.mongo_srv() { Label::FormMongoSrvOn } else { Label::FormMongoSrvOff };
+                let drawn = selector(buf, x, y, room_from(x), &[text(&i18n.label(state))], focused);
+                selector_hits(&mut hits, f, x, y, drawn);
+                let used = drawn.0;
+                let hx = x + used + 2;
+                if let Some((_, e)) = errors.iter().find(|(ef, _)| *ef == f) {
+                    put(buf, hx, y, &i18n.label(e.label()), room_from(hx), Style::new().fg(th.error).bg(th.surface));
+                } else {
+                    let hint = format!("{} · {}", i18n.label(Label::FormSslmodeHint), i18n.label(Label::FormMongoSrvHint));
+                    put(buf, hx, y, &hint, room_from(hx), dim);
                 }
                 continue;
             }
@@ -904,6 +936,9 @@ pub(crate) fn draw_profile_form(app: &mut App, area: Rect, buf: &mut Buffer) -> 
                     Some(Label::FormSshListHint.into())
                 }
                 (Field::ServerKey, _) => Some(Label::FormServerKeyHint.into()),
+                (Field::MongoAppName, _) => Some(Label::FormMongoAppNameHint.into()),
+                (Field::MongoAuthSource, _) => Some(Label::FormMongoAuthSourceHint.into()),
+                (Field::MongoReplicaSet, _) => Some(Label::FormMongoReplicaSetHint.into()),
                 (Field::TlsCa, _) => Some(Label::FormTlsCaHint.into()),
                 (Field::TlsCert, _) => Some(Label::FormTlsCertHint.into()),
                 (Field::TlsKey, _) => Some(Label::FormTlsKeyHint.into()),
@@ -988,20 +1023,21 @@ pub(crate) fn draw_profile_form(app: &mut App, area: Rect, buf: &mut Buffer) -> 
         }
     }
     if form.section == Section::Basic && !form.opens_file() {
+        let base_y = inner.y + 2 + rows.len() as u16;
         // Why the keychain cannot be picked.
         if !form.keychain_ok {
             let note = i18n.msg(&Msg::FormSourceKeychainUnavailable { error: keychain_error });
             put(
                 buf,
                 inner.x + 1,
-                inner.y + 10,
+                base_y,
                 &note,
                 iw.saturating_sub(2),
                 Style::new().fg(th.warning).bg(th.surface),
             );
         }
         // DSN (full width) + inline problem
-        let y = inner.y + 11;
+        let y = base_y + 1;
         let focused = form.focus == Field::Dsn;
         hits.push((Rect::new(inner.x, y, inner.width, 1), FormHit::Field(Field::Dsn)));
         put(buf, inner.x + 1, y, &i18n.label(Field::Dsn.label()), label_w, label_style(focused));

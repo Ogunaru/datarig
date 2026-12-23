@@ -149,9 +149,11 @@ fn sections_split_the_fields_and_pickers_cycle() {
     assert_eq!((f.section, f.focus), (Section::Ssh, Field::SshEnabled));
     f.key(&KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL));
     assert_eq!((f.section, f.focus), (Section::Advanced, Field::SslMode));
-    // MySQL's own are not shown for PostgreSQL.
-    let pg: Vec<Field> =
-        ADVANCED.into_iter().filter(|f| !matches!(f, Field::ServerKey | Field::KeyRetrieval)).collect();
+    // MySQL's and MongoDB's own are not shown for PostgreSQL.
+    let pg: Vec<Field> = ADVANCED
+        .into_iter()
+        .filter(|f| !matches!(f, Field::ServerKey | Field::KeyRetrieval | Field::MongoAuthSource | Field::MongoReplicaSet))
+        .collect();
     assert_eq!(&f.fields()[..pg.len()], &pg[..]);
     // Color: auto, then the named colors in order; Left wraps back to auto.
     focus(&mut f, Field::Color);
@@ -436,10 +438,12 @@ fn the_form_shows_each_engines_fields() {
             "[SslMode, TlsCa, TlsCert, TlsKey, Environment, SessionPreset, SessionSql, Color, Icon, Folder, Test, \
              Save, Cancel]",
         ),
-        server(
-            "mongodb",
-            "[SslMode, TlsCa, TlsCert, TlsKey, Environment, Color, Icon, Folder, Test, Save, Cancel]",
-        ),
+        "mongodb Basic: [Driver, Name, MongoSrv, Host, Port, User, Source, Password, Database, MongoAppName, Dsn, Test, \
+         Save, Cancel]\n"
+            .to_string(),
+        "mongodb Advanced: [SslMode, TlsCa, TlsCert, TlsKey, MongoAuthSource, MongoReplicaSet, Environment, Color, \
+         Icon, Folder, Test, Save, Cancel]\n"
+            .to_string(),
         server("redis", pg),
         server("elasticsearch", pg),
     ]
@@ -690,4 +694,120 @@ fn mongodb_uris_preserve_srv_multihost_and_params_round_trip() {
         Some("mongodb://app@h1.example:27017,h2.example:27018/analytics?replicaSet=rs0&authSource=admin")
     );
     assert_eq!(saved3.tls().unwrap().mode, TlsMode::Disable);
+}
+
+/// Registering a MongoDB Atlas connection purely via form controls: toggling `Connection` to
+/// `Atlas / SRV` hides `Port`, enables `verify-full` TLS, and keeps `App name`, `Auth source`,
+/// and `Replica set` in two-way sync with `mongodb+srv://...` DSNs.
+#[test]
+fn mongodb_atlas_srv_toggle_and_uri_fields_work_end_to_end() {
+    let mut f = ProfileForm::new_profile();
+    f.drivers_enabled = std::array::from_fn(|i| i < 6);
+    f.pick(Field::Driver, 5);
+    assert!(!f.mongo_srv());
+    assert!(f.fields().contains(&Field::Port));
+    assert!(f.fields().contains(&Field::MongoSrv));
+    assert!(f.fields().contains(&Field::MongoAppName));
+
+    // Toggle Connection to Atlas / SRV: Port hides, TLS switches to verify-full, DSN uses mongodb+srv://.
+    focus(&mut f, Field::MongoSrv);
+    f.key(&key(KeyCode::Right));
+    assert!(f.mongo_srv());
+    assert!(!f.fields().contains(&Field::Port), "Port must be hidden in Atlas / SRV mode");
+    assert_eq!(f.port.text(), "");
+    assert_eq!(f.tls_mode(), TlsMode::VerifyFull);
+
+    // Fill Atlas fields: mongodb+srv://{user}:{pw}@{host}/{db}?appName={app}
+    focus(&mut f, Field::Name);
+    typ(&mut f, "prod-atlas");
+    focus(&mut f, Field::Host);
+    clear(&mut f);
+    typ(&mut f, "cluster0.abcde.mongodb.net");
+    focus(&mut f, Field::User);
+    typ(&mut f, "app_user");
+    focus(&mut f, Field::Password);
+    typ(&mut f, "s3cr3t");
+    focus(&mut f, Field::Database);
+    typ(&mut f, "prod_db");
+    focus(&mut f, Field::MongoAppName);
+    typ(&mut f, "MyProdApp");
+
+    assert_eq!(f.dsn.text(), "mongodb+srv://app_user@cluster0.abcde.mongodb.net/prod_db?appName=MyProdApp");
+    f.attempted = true;
+    assert_eq!(f.errors(|_| false), Vec::new());
+
+    // Advanced MongoDB fields sync into the same URI.
+    focus(&mut f, Field::MongoAuthSource);
+    typ(&mut f, "admin");
+    focus(&mut f, Field::MongoReplicaSet);
+    typ(&mut f, "atlas-123-shard-0");
+    assert_eq!(
+        f.dsn.text(),
+        "mongodb+srv://app_user@cluster0.abcde.mongodb.net/prod_db?appName=MyProdApp&authSource=admin&replicaSet=atlas-123-shard-0"
+    );
+
+    // Save & reopen round-trip.
+    let saved = f.to_profile();
+    assert_eq!(saved.tls().unwrap().mode, TlsMode::VerifyFull);
+    assert_eq!(
+        saved.dsn.as_deref(),
+        Some(
+            "mongodb+srv://app_user@cluster0.abcde.mongodb.net/prod_db?appName=MyProdApp&authSource=admin&replicaSet=atlas-123-shard-0"
+        )
+    );
+    let mut reopened = ProfileForm::from_profile(&saved, "s3cr3t".into(), Some(0));
+    reopened.mark_opened();
+    assert!(!reopened.edited());
+    assert!(reopened.mongo_srv());
+    assert_eq!(reopened.mongo_app_name.text(), "MyProdApp");
+    assert_eq!(reopened.mongo_auth_source.text(), "admin");
+    assert_eq!(reopened.mongo_replica_set.text(), "atlas-123-shard-0");
+    assert!(!reopened.fields().contains(&Field::Port));
+
+    // Toggle back to Standard: Port returns to 27017 and scheme becomes mongodb://.
+    focus(&mut reopened, Field::MongoSrv);
+    reopened.key(&key(KeyCode::Char(' ')));
+    assert!(!reopened.mongo_srv());
+    assert!(reopened.fields().contains(&Field::Port));
+    assert_eq!(reopened.port.text(), "27017");
+    assert!(reopened.dsn.text().starts_with("mongodb://app_user@cluster0.abcde.mongodb.net:27017/prod_db"));
+}
+
+/// Pasting a full `mongodb+srv://` URL into the pre-filled DSN or Host field replaces the default
+/// URL cleanly instead of appending onto it, and inline SRV / appName validation catches bad inputs.
+#[test]
+fn pasting_atlas_url_into_dsn_or_host_replaces_and_validates() {
+    for target_field in [Field::Dsn, Field::Host] {
+        let mut f = ProfileForm::new_profile();
+        f.drivers_enabled = std::array::from_fn(|i| i < 6);
+        assert!(f.dsn.text().starts_with("postgres://"), "pre-filled default DSN");
+        focus(&mut f, target_field);
+        f.paste("mongodb+srv://alice:p%40ss@cluster0.xyz.mongodb.net/orders?appName=WebApi");
+        assert_eq!(f.dsn_problem, None, "field={target_field:?}");
+        assert_eq!(DRIVERS[f.driver].0, "mongodb");
+        assert!(f.mongo_srv());
+        assert_eq!(f.host.text(), "cluster0.xyz.mongodb.net");
+        assert_eq!(f.port.text(), "");
+        assert_eq!(f.user.text(), "alice");
+        assert_eq!(f.password.text(), "p@ss");
+        assert_eq!(f.database.text(), "orders");
+        assert_eq!(f.mongo_app_name.text(), "WebApi");
+        assert_eq!(f.tls_mode(), TlsMode::VerifyFull);
+        assert_eq!(f.dsn.text(), "mongodb+srv://alice@cluster0.xyz.mongodb.net/orders?appName=WebApi");
+    }
+
+    // Inline validation: invalid SRV host (< 3 labels), SSH+SRV conflict, and >128-byte appName.
+    let mut f = ProfileForm::new_profile();
+    f.drivers_enabled = std::array::from_fn(|i| i < 6);
+    f.pick(Field::Driver, 5);
+    f.name.set("bad-atlas");
+    focus(&mut f, Field::MongoSrv);
+    f.key(&key(KeyCode::Right));
+    f.host.set("localhost");
+    f.ssh_enabled = true;
+    f.mongo_app_name.set(&"a".repeat(129));
+    let errs = f.errors(|_| false);
+    assert!(errs.contains(&(Field::Host, FieldError::SrvHost)), "{errs:?}");
+    assert!(errs.contains(&(Field::MongoSrv, FieldError::SrvSsh)), "{errs:?}");
+    assert!(errs.contains(&(Field::MongoAppName, FieldError::AppNameTooLong)), "{errs:?}");
 }

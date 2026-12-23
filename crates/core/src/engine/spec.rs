@@ -90,6 +90,9 @@ pub struct FormFields {
     pub server_key: bool,
     /// The Startup SQL preset and statements fields.
     pub startup_sql: bool,
+    /// MongoDB connection options: SRV (`mongodb+srv://`) toggle, `appName`, `authSource`, and
+    /// `replicaSet`.
+    pub mongo_uri: bool,
 }
 
 /// How an engine's text is read on a server.
